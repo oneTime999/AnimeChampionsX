@@ -109,7 +109,7 @@ function MainTab:Build(win, app, Fluent)
 	end
 
 	enemyDropdown:OnChanged(function(value)
-		if syncing then
+		if syncing or not selectedInput then
 			return
 		end
 		local list = {}
