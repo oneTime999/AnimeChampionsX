@@ -17,9 +17,14 @@ return {
 		Duration = "<:relogio:1576004209059303444>",
 		Wins = "<:vitoria:1576004186875760752>",
 		Losses = "<:derrota:1576004141174620282>",
-		Player = "👤",
+		Player = "<:user:1576071379449544904>",
 		Rewards = "🎁",
 		Reward = "▫️",
 		Test = "✅",
+	},
+
+	RewardIcons = {
+		gem = "<:dima:1576004271147720774>",
+		gold = "<:moeda:1576003972140105769>",
 	},
 }

@@ -37,6 +37,16 @@ local function line(e, body)
 	return INDENT .. e.Arrow .. " " .. body
 end
 
+local function rewardIcon(cfg, reward)
+	local lower = string.lower(reward)
+	for key, icon in pairs(cfg.RewardIcons) do
+		if string.find(lower, key, 1, true) then
+			return icon
+		end
+	end
+	return cfg.Emojis.Reward
+end
+
 local function footer()
 	return "-# Anime Champions X · <t:" .. os.time() .. ":R>"
 end
@@ -51,7 +61,7 @@ function Embed.Match(cfg, state, results, outcome)
 
 	local rewardLines = {}
 	for _, reward in ipairs(results.Rewards) do
-		table.insert(rewardLines, line(e, e.Reward .. " **" .. reward .. "**"))
+		table.insert(rewardLines, line(e, rewardIcon(cfg, reward) .. " **" .. reward .. "**"))
 	end
 	if #rewardLines == 0 then
 		rewardLines[1] = line(e, "No items shown")
