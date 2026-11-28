@@ -1,4 +1,4 @@
-# AnimeChampionsX
+# Slow Hub (AnimeChampionsX)
 
 Modular script for Anime Champions using the [PcdFnlBossUI](https://github.com/oneTime999/PcdFnlBossUI) UI (modified Fluent).
 

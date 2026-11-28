@@ -1,5 +1,6 @@
 local Import = ...
 local Services = Import("src/core/Services")
+local Info = Import("src/core/Info")
 
 local Embed = {}
 
@@ -48,7 +49,7 @@ local function rewardIcon(cfg, reward)
 end
 
 local function footer()
-	return "-# Anime Champions X · <t:" .. os.time() .. ":R>"
+	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":R>"
 end
 
 function Embed.Match(cfg, match, rewards, session)
@@ -100,7 +101,7 @@ function Embed.Test(cfg)
 		components = {
 			container(COLOR_INFO, {
 				text("## " .. cfg.Emojis.Test .. " Webhook connected"),
-				text("AnimeChampionsX is ready to log your runs."),
+				text(Info.Name .. " is ready to log your runs."),
 				separator(),
 				text(footer()),
 			}),

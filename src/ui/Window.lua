@@ -1,4 +1,5 @@
 local Import = ...
+local Info = Import("src/core/Info")
 
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 
@@ -15,8 +16,8 @@ function Window:Build(app)
 	app.Fluent = Fluent
 
 	local win = Fluent:CreateWindow({
-		Title = "AnimeChampionsX",
-		SubTitle = "by onetime.999",
+		Title = Info.Name,
+		SubTitle = "v" .. Info.Version .. " | by " .. Info.Author,
 		TabWidth = 160,
 		Size = UDim2.fromOffset(560, 420),
 		Acrylic = false,
@@ -35,7 +36,7 @@ function Window:Build(app)
 	win:SelectTab(1)
 
 	Fluent:Notify({
-		Title = "AnimeChampionsX",
+		Title = Info.Name,
 		Content = "Loaded successfully!",
 		Duration = 5,
 	})

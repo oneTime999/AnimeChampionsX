@@ -5,7 +5,7 @@ return {
 
 	Enabled = true,
 	Url = "",
-	Username = "Anime Champions X - Run Logger",
+	Username = "Slow Hub",
 	SendOnVictory = true,
 	SendOnDefeat = true,
 	SendDelay = 1,
