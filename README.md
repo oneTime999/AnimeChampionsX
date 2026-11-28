@@ -24,6 +24,8 @@ src/
 │   ├── Packs.lua           -- Shared.combat.Packs wrapper (Jecs)
 │   └── EntityResolver.lua  -- ClientID -> ServerID
 ├── features/
+│   ├── antiafk/
+│   │   └── init.lua        -- always-on anti AFK (PC + mobile)
 │   ├── raids/
 │   │   ├── init.lua        -- Start / Stop / Status
 │   │   ├── Config.lua      -- default values
