@@ -5,13 +5,14 @@ local MatchUI = Import("src/game/MatchUI")
 local Workspace = Services.Workspace
 
 local Tracker = {
-	OnAreasReset = nil,
+	OnNewMatch = nil,
 }
 
 function Tracker.NewState()
 	return {
 		StartClock = os.clock(),
 		AreaCurrent = 0,
+		TimerSeconds = nil,
 		GamemodeId = "N/A",
 		MapId = "N/A",
 		Wins = 0,
@@ -50,13 +51,29 @@ function Tracker.UpdateHud(state)
 		return
 	end
 
+	local newMatch = false
+
 	local areas = getPillText(stats, "Areas")
 	local current = areas and tonumber(string.match(areas, "(%d+)%s*/"))
 	if current then
-		if current == 1 and state.AreaCurrent > 1 and Tracker.OnAreasReset then
-			task.spawn(Tracker.OnAreasReset)
+		if current == 1 and state.AreaCurrent > 1 then
+			newMatch = true
 		end
 		state.AreaCurrent = current
+	end
+
+	local timer = getPillText(stats, "Timer")
+	local minutes, seconds = timer and string.match(timer, "(%d+):(%d+)")
+	if minutes then
+		local total = tonumber(minutes) * 60 + tonumber(seconds)
+		if state.TimerSeconds and total > state.TimerSeconds + 5 then
+			newMatch = true
+		end
+		state.TimerSeconds = total
+	end
+
+	if newMatch and Tracker.OnNewMatch then
+		task.spawn(Tracker.OnNewMatch)
 	end
 end
 

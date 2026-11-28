@@ -7,6 +7,8 @@ local Embed = Import("src/features/webhook/Embed")
 local Rewards = Import("src/features/webhook/Rewards")
 
 local END_READ_DELAY = 0.6
+local REARM_MIN_TIME = 10
+local REARM_FALLBACK = 45
 
 local Webhook = {
 	Name = "Webhook",
@@ -17,6 +19,10 @@ local Webhook = {
 	_strongHint = nil,
 	_weakHint = nil,
 	_replayQueued = false,
+	Armed = true,
+	_endedAt = 0,
+	_rearmAt = math.huge,
+	_newMatchSeen = false,
 	_running = false,
 }
 
@@ -36,8 +42,31 @@ function Webhook:SendTest()
 	return self:Post(Embed.Test(self.Config))
 end
 
+function Webhook:Arm()
+	self.Armed = true
+	self._newMatchSeen = false
+	self._rearmAt = math.huge
+	Tracker.ResetMatch(self.State)
+end
+
+function Webhook:OnNewMatch()
+	self:OnReplay()
+	if not self.Armed and os.clock() - self._endedAt >= REARM_MIN_TIME then
+		self._newMatchSeen = true
+	end
+end
+
+function Webhook:CheckRearm()
+	if self.Armed or self.Pending or self.Phase ~= "playing" then
+		return
+	end
+	if self._newMatchSeen or os.clock() >= self._rearmAt then
+		self:Arm()
+	end
+end
+
 function Webhook:OnMatchEnd(hint, strong)
-	if not self:IsRunning() then
+	if not self:IsRunning() or not self.Armed then
 		return
 	end
 
@@ -84,6 +113,8 @@ function Webhook:OnMatchEnd(hint, strong)
 		}
 		self.Pending = pending
 		self.Phase = "pending"
+		self.Armed = false
+		self._endedAt = os.clock()
 
 		if self._replayQueued then
 			self._replayQueued = false
@@ -92,7 +123,6 @@ function Webhook:OnMatchEnd(hint, strong)
 
 		task.delay(self.Config.FallbackTimeout, function()
 			if self.Pending == pending then
-				Tracker.ResetMatch(self.State)
 				self:Finalize(pending)
 			end
 		end)
@@ -109,7 +139,6 @@ function Webhook:OnReplay()
 		return
 	end
 	self.Phase = "sending"
-	Tracker.ResetMatch(self.State)
 
 	task.delay(self.Config.SendDelay, function()
 		self:Finalize(pending)
@@ -129,6 +158,7 @@ function Webhook:Finalize(pending)
 
 	local rewards = Rewards.Get()
 	Rewards.Clear()
+	self._rearmAt = os.clock() + REARM_FALLBACK
 	self.Phase = "playing"
 
 	local raids = self.App:Get("raids")
@@ -199,8 +229,8 @@ function Webhook:Init(app)
 	end
 	self._running = true
 
-	Tracker.OnAreasReset = function()
-		self:OnReplay()
+	Tracker.OnNewMatch = function()
+		self:OnNewMatch()
 	end
 	Rewards.OnSlotFilled = function()
 		self:OnReplay()
@@ -209,6 +239,7 @@ function Webhook:Init(app)
 	task.spawn(function()
 		while self:IsRunning() do
 			pcall(Tracker.UpdateHud, self.State)
+			self:CheckRearm()
 			task.wait(0.5)
 		end
 	end)
