@@ -3,10 +3,14 @@ local Services = Import("src/core/Services")
 
 local Input = {}
 
-function Input.ScreenCenter()
+function Input.ScreenPoint(scaleX, scaleY)
 	local camera = Services.Workspace.CurrentCamera
 	local size = camera and camera.ViewportSize or Vector2.new(800, 600)
-	return Vector2.new(size.X / 2, size.Y / 2)
+	return Vector2.new(math.floor(size.X * scaleX), math.floor(size.Y * scaleY))
+end
+
+function Input.ScreenCenter()
+	return Input.ScreenPoint(0.5, 0.5)
 end
 
 function Input.Click(position)

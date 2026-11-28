@@ -49,7 +49,7 @@ local function hasRewardsPopup()
 	return false
 end
 
-function Chest.Collect(root, prompt)
+function Chest.Collect(root, prompt, clickScale)
 	Character.TeleportTo(root.Position, CHEST_OFFSET)
 	task.wait(0.3)
 	Prompts.Fire(prompt)
@@ -59,7 +59,7 @@ function Chest.Collect(root, prompt)
 		task.wait(0.1)
 	end
 	task.wait(0.5)
-	Input.Click()
+	Input.Click(Input.ScreenPoint(clickScale.X, clickScale.Y))
 end
 
 function Chest.Run(raids)
@@ -71,7 +71,7 @@ function Chest.Run(raids)
 			local root, prompt = Chest.Find()
 			if prompt and os.clock() - (attempts[prompt] or -math.huge) > RETRY_COOLDOWN then
 				attempts[prompt] = os.clock()
-				Chest.Collect(root, prompt)
+				Chest.Collect(root, prompt, cfg.DismissClick)
 			end
 		end
 		task.wait(0.5)
