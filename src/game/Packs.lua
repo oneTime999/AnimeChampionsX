@@ -93,10 +93,13 @@ local function nameNear(position)
 
 	for _, part in ipairs(parts) do
 		local model = part:FindFirstAncestorOfClass("Model")
-		while model and model.Parent and model.Parent:IsA("Model") do
+		if model == Services.Workspace then
+			model = nil
+		end
+		while model and model.Parent and model.Parent ~= Services.Workspace and model.Parent:IsA("Model") do
 			model = model.Parent
 		end
-		if model and not isExcluded(model) and model.Parent ~= Services.Workspace.Terrain then
+		if model and model ~= Services.Workspace and not isExcluded(model) and model.Parent ~= Services.Workspace.Terrain then
 			for _, key in ipairs(ATTRIBUTE_KEYS) do
 				local value = model:GetAttribute(key)
 				if type(value) == "string" and value ~= "" then
