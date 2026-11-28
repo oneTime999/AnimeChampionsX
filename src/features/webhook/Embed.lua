@@ -67,7 +67,7 @@ function Embed.Match(cfg, state, results, outcome)
 			line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, state.Wins, e.Losses, state.Losses, winRate)),
 		}, "\n")),
 		separator(),
-		text("Player\n" .. line(e, string.format("%s **Username** `%s`", e.Player, Services.LocalPlayer.Name))),
+		text("Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
 		separator(),
 		text(clip("Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
 		separator(),
