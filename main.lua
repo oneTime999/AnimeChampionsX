@@ -1,6 +1,14 @@
-if getgenv and getgenv().AnimeChampionsX then
-	pcall(function() getgenv().AnimeChampionsX:Unload() end)
+local env = getgenv and getgenv() or _G
+local existing = env.SlowHub
+if type(existing) == "table" and existing.Running ~= false then
+	if existing.Fluent then
+		pcall(function()
+			existing.Fluent:Notify({ Title = "Slow Hub", Content = "Already running", Duration = 4 })
+		end)
+	end
+	return existing
 end
+env.SlowHub = { Running = true, Loading = true }
 
 local BASE_URL = "https://raw.githubusercontent.com/oneTime999/AnimeChampionsX/main/"
 local cache = {}
@@ -42,8 +50,6 @@ if Window then
 	pcall(Window.Build, Window, App)
 end
 
-if getgenv then
-	getgenv().AnimeChampionsX = App
-end
+env.SlowHub = App
 
 return App

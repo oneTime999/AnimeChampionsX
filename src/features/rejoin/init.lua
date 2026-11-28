@@ -6,7 +6,7 @@ local LOADER = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTi
 local Rejoin = {
 	Name = "Rejoin",
 	Enabled = true,
-	ReExecute = true,
+	ReExecute = false,
 	RetryDelay = 5,
 	_triggered = false,
 }
