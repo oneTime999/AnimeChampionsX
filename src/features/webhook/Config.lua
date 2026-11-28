@@ -3,7 +3,7 @@ local Import = ...
 return {
 	PlaceId = Import("src/core/Places").Raid,
 
-	Enabled = false,
+	Enabled = true,
 	Url = "",
 	Username = "Anime Champions X - Run Logger",
 	SendOnVictory = true,

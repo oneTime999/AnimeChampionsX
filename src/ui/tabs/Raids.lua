@@ -5,27 +5,9 @@ function RaidsTab:Build(win, app, Fluent)
 	local cfg = raids.Config
 	local tab = win:AddTab({ Title = "Raids", Icon = "swords" })
 
-	local status = tab:AddParagraph({
-		Title = "Status",
-		Content = string.format("%s\nResolver: %s", raids.Status, raids:ResolverReady() and "OK" or "Fallback"),
-	})
-	raids:OnStatus(function(text)
-		pcall(function()
-			status:SetDesc(string.format("%s\nResolver: %s", text, raids:ResolverReady() and "OK" or "Fallback"))
-		end)
-	end)
-
 	local farm = tab:AddSection("Farm")
 	farm:AddToggle("Raids_AutoFarm", { Title = "Auto Farm", Description = "Teleports to and attacks the nearest pack", Default = cfg.AutoFarm })
-		:OnChanged(function(v)
-			cfg.AutoFarm = v
-			raids:SetStatus(v and "🔎 Searching active packs..." or "Paused")
-		end)
-
-	farm:AddSlider("Raids_OrderInterval", {
-		Title = "Attack interval", Default = cfg.OrderInterval, Min = 0.1, Max = 2, Rounding = 1,
-		Callback = function(v) cfg.OrderInterval = v end,
-	})
+		:OnChanged(function(v) cfg.AutoFarm = v end)
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })

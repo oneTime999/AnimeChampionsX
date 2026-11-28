@@ -3,10 +3,10 @@ local Import = ...
 return {
 	PlaceId = Import("src/core/Places").Raid,
 
-	AutoFarm = false,
-	AutoStage = false,
-	AutoCard = false,
-	AutoRetry = false,
+	AutoFarm = true,
+	AutoStage = true,
+	AutoCard = true,
+	AutoRetry = true,
 
 	OrderInterval = 0.6,
 	StageCycleInterval = 1.0,

@@ -38,7 +38,6 @@ function Combat.Run(raids)
 
 		local packId, pos = Packs.FindNearestEnemy()
 		if not packId then
-			raids:SetStatus("⏳ Waiting for next pack...")
 			task.wait(0.6)
 			continue
 		end
@@ -52,15 +51,11 @@ function Combat.Run(raids)
 				Character.TeleportTo(current, cfg.PositionOffset)
 			end
 
-			local serverId = Combat.DispatchOrder(packId)
-			raids:SetStatus(string.format("🔄 Attacking pack\nClientID: %d → ServerID: %d", packId, serverId))
+			Combat.DispatchOrder(packId)
 			task.wait(cfg.OrderInterval)
 		end
 
-		if cfg.AutoFarm then
-			raids:SetStatus(string.format("✅ Pack %d cleared. Searching next...", packId))
-			task.wait(0.25)
-		end
+		task.wait(0.25)
 	end
 end
 
