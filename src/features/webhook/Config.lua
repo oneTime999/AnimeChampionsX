@@ -9,4 +9,17 @@ return {
 	SendOnVictory = true,
 	SendOnDefeat = true,
 	MinInterval = 6,
+
+	Emojis = {
+		Victory = "🏆",
+		Defeat = "💀",
+		Arrow = "↪️",
+		Duration = "⏱️",
+		Wins = "🏆",
+		Losses = "💀",
+		Player = "👤",
+		Rewards = "🎁",
+		Reward = "▫️",
+		Test = "✅",
+	},
 }

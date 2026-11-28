@@ -41,16 +41,22 @@ function Webhook:SendMatch(forcedOutcome)
 	if not outcome then
 		return
 	end
+	state.Sent = true
+	state.LastSendClock = os.clock()
+	if outcome == "VICTORY" then
+		state.Wins += 1
+	else
+		state.Losses += 1
+	end
+
 	if outcome == "VICTORY" and not cfg.SendOnVictory then return end
 	if outcome == "DEFEAT" and not cfg.SendOnDefeat then return end
 
-	state.Sent = true
-	state.LastSendClock = os.clock()
-	Http.PostJson(cfg.Url, Embed.Match(cfg, state, results, outcome))
+	Http.PostJson(Http.WithQuery(cfg.Url, "with_components=true"), Embed.Match(cfg, state, results, outcome))
 end
 
 function Webhook:SendTest()
-	return Http.PostJson(self.Config.Url, Embed.Test(self.Config))
+	return Http.PostJson(Http.WithQuery(self.Config.Url, "with_components=true"), Embed.Test(self.Config))
 end
 
 function Webhook:_watchResults()

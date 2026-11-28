@@ -21,6 +21,8 @@ function Tracker.NewState()
 		Modifiers = {},
 		GamemodeId = "N/A",
 		MapId = "N/A",
+		Wins = 0,
+		Losses = 0,
 	}
 end
 

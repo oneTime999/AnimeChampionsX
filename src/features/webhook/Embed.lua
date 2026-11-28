@@ -3,66 +3,95 @@ local Services = Import("src/core/Services")
 
 local Embed = {}
 
+local COMPONENTS_V2 = 32768
 local COLOR_WIN = 5763719
 local COLOR_LOSS = 15548997
 local COLOR_INFO = 5793266
+local INDENT = "\u{3000}\u{3000}"
+
+local function text(content)
+	return { type = 10, content = content }
+end
+
+local function separator()
+	return { type = 14, divider = true, spacing = 1 }
+end
+
+local function container(color, children)
+	return { type = 17, accent_color = color, components = children }
+end
 
 local function formatDuration(seconds)
 	local total = math.max(0, math.floor(seconds))
-	return string.format("%02dm %02ds", math.floor(total / 60), total % 60)
+	return string.format("%d:%02d", math.floor(total / 60), total % 60)
 end
 
-local function clip(text, limit)
-	if #text > limit then
-		return string.sub(text, 1, limit - 3) .. "..."
+local function clip(value, limit)
+	if #value > limit then
+		return string.sub(value, 1, limit - 3) .. "..."
 	end
-	return text
+	return value
+end
+
+local function line(e, body)
+	return INDENT .. e.Arrow .. " " .. body
+end
+
+local function footer()
+	return "-# Anime Champions X · <t:" .. os.time() .. ":R>"
 end
 
 function Embed.Match(cfg, state, results, outcome)
+	local e = cfg.Emojis
 	local isWin = outcome == "VICTORY"
-	local status = results.HeaderTitle ~= "" and results.HeaderTitle or outcome
 	local map = results.MapAndTier ~= "" and results.MapAndTier or string.format("%s (%s)", state.MapId, state.GamemodeId)
 
-	local mods = "None"
-	if #state.Modifiers > 0 then
-		mods = "• " .. table.concat(state.Modifiers, "\n• ")
+	local total = state.Wins + state.Losses
+	local winRate = total > 0 and math.floor(state.Wins / total * 100 + 0.5) or 0
+
+	local rewardLines = {}
+	for _, reward in ipairs(results.Rewards) do
+		table.insert(rewardLines, line(e, e.Reward .. " **" .. reward .. "**"))
+	end
+	if #rewardLines == 0 then
+		rewardLines[1] = line(e, "No items shown")
 	end
 
-	local rewards = #results.Rewards > 0 and table.concat(results.Rewards, " | ") or "No items shown"
+	local children = {
+		text("## " .. (isWin and e.Victory .. " Victory" or e.Defeat .. " Defeat")),
+		text("Raid\n" .. INDENT .. "**" .. map .. "**"),
+		separator(),
+		text(table.concat({
+			"Run",
+			line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(os.clock() - state.StartClock))),
+			line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, state.Wins, e.Losses, state.Losses, winRate)),
+		}, "\n")),
+		separator(),
+		text("Player\n" .. line(e, string.format("%s **Username** `%s`", e.Player, Services.LocalPlayer.Name))),
+		separator(),
+		text(clip("Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
+		separator(),
+		text(footer()),
+	}
 
 	return {
 		username = cfg.Username,
-		embeds = {
-			{
-				title = isWin and "🏆 MATCH COMPLETED - VICTORY!" or "💀 MATCH ENDED - DEFEAT!",
-				description = string.format("**Window Status:** `%s`\n**Mode / Internal Map:** `%s` / `%s`", status, state.GamemodeId, state.MapId),
-				color = isWin and COLOR_WIN or COLOR_LOSS,
-				fields = {
-					{ name = "🗺️ Map & Tier", value = map, inline = true },
-					{ name = "📍 Stage & Final Area", value = string.format("%s (Area `%s`)", state.StageName, state.AreasText), inline = true },
-					{ name = "👤 Player", value = "||" .. Services.LocalPlayer.Name .. "||", inline = true },
-					{ name = "⏱️ Time", value = string.format("HUD Timer: `%s`\nRun Duration: `%s`", state.TimerText, formatDuration(os.clock() - state.StartClock)), inline = true },
-					{ name = "👾 Enemies Left", value = string.format("`%s` (Wave: `%s`)", state.EnemiesText, state.WaveText), inline = true },
-					{ name = "🃏 Active Cards & Modifiers", value = clip(mods, 1024), inline = false },
-					{ name = "🎁 Rewards", value = clip(rewards, 1024), inline = false },
-				},
-				footer = { text = "Anime Champions X • " .. os.date("%m/%d/%Y %H:%M:%S") },
-			},
-		},
+		flags = COMPONENTS_V2,
+		components = { container(isWin and COLOR_WIN or COLOR_LOSS, children) },
 	}
 end
 
 function Embed.Test(cfg)
 	return {
 		username = cfg.Username,
-		embeds = {
-			{
-				title = "✅ Webhook connected",
-				description = "AnimeChampionsX is ready to log your runs.",
-				color = COLOR_INFO,
-				footer = { text = "Anime Champions X • " .. os.date("%m/%d/%Y %H:%M:%S") },
-			},
+		flags = COMPONENTS_V2,
+		components = {
+			container(COLOR_INFO, {
+				text("## " .. cfg.Emojis.Test .. " Webhook connected"),
+				text("AnimeChampionsX is ready to log your runs."),
+				separator(),
+				text(footer()),
+			}),
 		},
 	}
 end
