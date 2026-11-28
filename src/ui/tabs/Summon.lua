@@ -26,9 +26,20 @@ function SummonTab:Build(win, app, Fluent)
 		cfg.Banner = idByLabel[label] or cfg.Banner
 	end)
 
+	section:AddSlider("Summon_Amount", {
+		Title = "Amount",
+		Default = cfg.Amount,
+		Min = cfg.MinAmount,
+		Max = cfg.MaxAmount,
+		Rounding = 0,
+		Callback = function(v)
+			cfg.Amount = math.clamp(math.floor(tonumber(v) or cfg.Amount), cfg.MinAmount, cfg.MaxAmount)
+		end,
+	})
+
 	section:AddToggle("Summon_Auto", {
-		Title = "Auto Summon 10x",
-		Description = "Summons 10x from the selected banner every 1s",
+		Title = "Auto Summon",
+		Description = "Summons the selected amount from the banner every 1s",
 		Default = cfg.AutoSummon,
 	}):OnChanged(function(v)
 		cfg.AutoSummon = v

@@ -2,6 +2,8 @@ return {
 	AutoSummon = false,
 	Banner = "alien",
 	Amount = 10,
+	MinAmount = 1,
+	MaxAmount = 20,
 	Interval = 1,
 
 	Banners = {

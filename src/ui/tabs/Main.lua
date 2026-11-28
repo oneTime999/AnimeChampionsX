@@ -191,7 +191,14 @@ function MainTab:Build(win, app, Fluent)
 		Fluent.SaveManager:SetIgnoreIndexes({ "Main_EnemyPicker" })
 	end
 
-	task.defer(refreshNearby)
+	task.spawn(function()
+		while app.Running do
+			if #nearby == 0 then
+				refreshNearby()
+			end
+			task.wait(5)
+		end
+	end)
 end
 
 return MainTab

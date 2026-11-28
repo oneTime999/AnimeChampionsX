@@ -20,7 +20,8 @@ local Packs = {}
 
 local NAME_KEYS = { "displayName", "DisplayName", "name", "Name", "enemyName", "enemy", "kind", "template", "archetype", "unitId", "id" }
 local NAME_TTL = 30
-local NEARBY_RADIUS = 12
+local NEARBY_RADIUS = 20
+local ATTRIBUTE_KEYS = { "DisplayName", "EnemyName", "EnemyId", "MobName", "Name", "Id" }
 
 local nameCache = {}
 
@@ -95,8 +96,17 @@ local function nameNear(position)
 		while model and model.Parent and model.Parent:IsA("Model") do
 			model = model.Parent
 		end
-		if model and (model:FindFirstChildOfClass("Humanoid") or model:FindFirstChildOfClass("AnimationController")) and not isExcluded(model) then
-			return model.Name
+		if model and not isExcluded(model) and model.Parent ~= Services.Workspace.Terrain then
+			for _, key in ipairs(ATTRIBUTE_KEYS) do
+				local value = model:GetAttribute(key)
+				if type(value) == "string" and value ~= "" then
+					return value
+				end
+			end
+			local maps = Services.Workspace:FindFirstChild("Maps")
+			if not (maps and model:IsDescendantOf(maps)) then
+				return model.Name
+			end
 		end
 	end
 	return nil
