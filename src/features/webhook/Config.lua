@@ -35,6 +35,7 @@ return {
 
 	RewardIcons = {
 		medal = "<:moedaraid1:1576004052079214682>",
+		trait = "<:pooloka:1576004082919804958>",
 		gem = "<:dima:1576004271147720774>",
 		gold = "<:moeda:1576003972140105769>",
 	},
