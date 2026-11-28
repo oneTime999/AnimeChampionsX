@@ -40,6 +40,21 @@ function Webhook:Post(payload)
 	return Http.PostJson(Http.WithQuery(self.Config.Url, "with_components=true"), payload)
 end
 
+function Webhook:ReadResources()
+	local resources = {}
+	local ok, items, status = pcall(Inventory.GetItems)
+	if not ok then
+		return resources, "error"
+	end
+	for _, entry in ipairs(self.Config.Resources) do
+		local amount = Inventory.Find(items, entry.Key)
+		if amount then
+			table.insert(resources, { Label = entry.Label, Amount = amount })
+		end
+	end
+	return resources, status
+end
+
 function Webhook:SendTest()
 	return self:Post(Embed.Test(self.Config))
 end
@@ -179,16 +194,7 @@ function Webhook:Finalize(pending)
 	if pending.Outcome == "VICTORY" and not cfg.SendOnVictory then return end
 	if pending.Outcome == "DEFEAT" and not cfg.SendOnDefeat then return end
 
-	local resources = {}
-	local items = Inventory.GetItems()
-	for _, entry in ipairs(cfg.Resources) do
-		local amount = Inventory.Find(items, entry.Key)
-		if amount then
-			table.insert(resources, { Label = entry.Label, Amount = amount })
-		end
-	end
-
-	self:Post(Embed.Match(cfg, pending, rewards, self.State, resources))
+	self:Post(Embed.Match(cfg, pending, rewards, self.State, self:ReadResources()))
 end
 
 function Webhook:_watchResults()

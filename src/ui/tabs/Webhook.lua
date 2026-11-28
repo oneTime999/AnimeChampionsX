@@ -26,7 +26,32 @@ function WebhookTab:Build(win, app, Fluent)
 	filters:AddToggle("Webhook_OnDefeat", { Title = "Defeat", Default = cfg.SendOnDefeat })
 		:OnChanged(function(v) cfg.SendOnDefeat = v end)
 
-	tab:AddSection("Test"):AddButton({
+	local test = tab:AddSection("Test")
+	local statusText = {
+		no_inventory = "Inventory UI not found",
+		no_grid = "Inventory found, but ItemGrid not found",
+		empty = "ItemGrid found, but no items loaded (open the inventory once)",
+		error = "Error while reading the inventory",
+	}
+	test:AddButton({
+		Title = "Check resources",
+		Description = "Reads Gold, Gems, Trait Tokens and Raid Medals now",
+		Callback = function()
+			local resources, status = webhook:ReadResources()
+			local lines = {}
+			for _, resource in ipairs(resources) do
+				table.insert(lines, resource.Label .. ": " .. tostring(resource.Amount))
+			end
+			Fluent:Notify({
+				Title = "Resources",
+				Content = #lines > 0 and (#lines .. "/" .. #cfg.Resources .. " found") or "Nothing found",
+				SubContent = #lines > 0 and table.concat(lines, "\n") or (statusText[status] or "Item IDs did not match"),
+				Duration = 8,
+			})
+		end,
+	})
+
+	test:AddButton({
 		Title = "Send test message",
 		Callback = function()
 			local content
