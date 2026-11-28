@@ -143,8 +143,8 @@ end
 
 function Webhook:_watchResults()
 	local gui = Services.LocalPlayer:WaitForChild("PlayerGui")
-	local matchGui = gui:WaitForChild("MatchResults", 60)
-	local root = matchGui and matchGui:WaitForChild("MatchResultsRoot", 30)
+	local matchGui = gui:WaitForChild("MatchResults")
+	local root = matchGui and matchGui:WaitForChild("MatchResultsRoot")
 	if not root or not self:IsRunning() then
 		return
 	end
