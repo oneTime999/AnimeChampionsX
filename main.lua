@@ -7,11 +7,12 @@ local cache = {}
 
 local function Import(path)
 	if cache[path] ~= nil then
-		return cache[path]
+		return cache[path] or nil
 	end
-	local source = game:HttpGet(BASE_URL .. path .. ".lua")
-	local chunk = loadstring(source, "=" .. path)
+	local ok, source = pcall(game.HttpGet, game, BASE_URL .. path .. ".lua")
+	local chunk = ok and loadstring(source, "=" .. path)
 	if not chunk then
+		cache[path] = false
 		return nil
 	end
 	local result = chunk(Import)
@@ -27,7 +28,10 @@ App:Register("rejoin", Import("src/features/rejoin/init"))
 App:Register("raids", Import("src/features/raids/init"))
 App:Register("webhook", Import("src/features/webhook/init"))
 
-Import("src/ui/Window"):Build(App, Import)
+local Window = Import("src/ui/Window")
+if Window then
+	pcall(Window.Build, Window, App)
+end
 
 if getgenv then
 	getgenv().AnimeChampionsX = App

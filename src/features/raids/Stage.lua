@@ -1,5 +1,6 @@
 local Import = ...
 local Remotes = Import("src/core/Remotes")
+local MatchUI = Import("src/game/MatchUI")
 
 local Stage = {}
 
@@ -20,14 +21,19 @@ end
 function Stage.Run(raids)
 	local cfg = raids.Config
 	while raids:IsRunning() do
-		if not raids:IsValidPlace() then
+		if raids:IsValidPlace() then
+			local resultsOpen = MatchUI.IsResultsOpen()
+			if resultsOpen then
+				if cfg.AutoRetry then Stage.VoteRetry() end
+			else
+				if cfg.AutoStage then Stage.ReadyNext() end
+				if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
+				if cfg.AutoRetry and resultsOpen == nil then Stage.VoteRetry() end
+			end
+			task.wait(cfg.StageCycleInterval)
+		else
 			task.wait(1)
-			continue
 		end
-		if cfg.AutoStage then Stage.ReadyNext() end
-		if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
-		if cfg.AutoRetry then Stage.VoteRetry() end
-		task.wait(cfg.StageCycleInterval)
 	end
 end
 

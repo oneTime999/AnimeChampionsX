@@ -51,16 +51,16 @@ local function footer()
 	return "-# Anime Champions X · <t:" .. os.time() .. ":R>"
 end
 
-function Embed.Match(cfg, state, results, outcome)
+function Embed.Match(cfg, match, rewards, session)
 	local e = cfg.Emojis
-	local isWin = outcome == "VICTORY"
-	local map = results.MapAndTier ~= "" and results.MapAndTier or string.format("%s (%s)", state.MapId, state.GamemodeId)
+	local isWin = match.Outcome == "VICTORY"
+	local map = match.MapAndTier ~= "" and match.MapAndTier or string.format("%s (%s)", match.MapId, match.GamemodeId)
 
-	local total = state.Wins + state.Losses
-	local winRate = total > 0 and math.floor(state.Wins / total * 100 + 0.5) or 0
+	local total = session.Wins + session.Losses
+	local winRate = total > 0 and math.floor(session.Wins / total * 100 + 0.5) or 0
 
 	local rewardLines = {}
-	for _, reward in ipairs(results.Rewards) do
+	for _, reward in ipairs(rewards) do
 		local name = reward.Name or "Unknown"
 		local count = string.gsub(reward.Count or "x1", "^[xX]%s*", "")
 		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, name), name, count)))
@@ -75,8 +75,8 @@ function Embed.Match(cfg, state, results, outcome)
 		separator(),
 		text(table.concat({
 			"Run",
-			line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(os.clock() - state.StartClock))),
-			line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, state.Wins, e.Losses, state.Losses, winRate)),
+			line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(match.Duration))),
+			line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, winRate)),
 		}, "\n")),
 		separator(),
 		text("Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),

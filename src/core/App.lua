@@ -10,9 +10,12 @@ function App:Init(Import)
 end
 
 function App:Register(name, feature)
+	if type(feature) ~= "table" then
+		return nil
+	end
 	self.Features[name] = feature
 	if type(feature.Init) == "function" then
-		feature:Init(self)
+		pcall(feature.Init, feature, self)
 	end
 	return feature
 end

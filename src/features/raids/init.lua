@@ -12,7 +12,7 @@ local Raids = {
 function Raids:Init(app)
 	self.App = app
 	if self:IsValidPlace() then
-		Resolver.Init()
+		task.spawn(Resolver.Init)
 	end
 	self:Start()
 end

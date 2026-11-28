@@ -1,15 +1,28 @@
 local Import = ...
 local Services = Import("src/core/Services")
-local Network = Services.ReplicatedStorage:WaitForChild("Network")
 
 local Remotes = {}
 local cache = {}
+local network
+
+local function getNetwork()
+	if not network then
+		network = Services.ReplicatedStorage:FindFirstChild("Network")
+	end
+	return network
+end
 
 function Remotes.Get(name)
-	if not cache[name] then
-		cache[name] = Network:WaitForChild(name, 10)
+	local cached = cache[name]
+	if cached then
+		return cached
 	end
-	return cache[name]
+	local folder = getNetwork()
+	local remote = folder and folder:FindFirstChild(name)
+	if remote then
+		cache[name] = remote
+	end
+	return remote
 end
 
 function Remotes.Fire(name, ...)
@@ -18,9 +31,7 @@ function Remotes.Fire(name, ...)
 		return false
 	end
 	local args = table.pack(...)
-	return pcall(function()
-		remote:FireServer(table.unpack(args, 1, args.n))
-	end)
+	return pcall(remote.FireServer, remote, table.unpack(args, 1, args.n))
 end
 
 return Remotes

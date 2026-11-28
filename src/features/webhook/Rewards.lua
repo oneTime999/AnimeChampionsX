@@ -2,14 +2,14 @@ local Import = ...
 local Services = Import("src/core/Services")
 
 local Rewards = {
-	Captured = {},
+	OnSlotFilled = nil,
 }
 
 local SLOT_PATTERN = "^ResourceSlot_%d+"
 
-local function getGui()
-	return Services.LocalPlayer:FindFirstChild("PlayerGui")
-end
+local captured = {}
+local sequence = 0
+local hooked = setmetatable({}, { __mode = "k" })
 
 local function findSlot(inst, stop)
 	local current = inst
@@ -23,11 +23,13 @@ local function findSlot(inst, stop)
 end
 
 local function register(slot)
-	local key = slot.Name
-	local entry = Rewards.Captured[key]
+	local entry = captured[slot]
 	if not entry then
-		entry = { Order = tonumber(string.match(key, "%d+")) or 999 }
-		Rewards.Captured[key] = entry
+		sequence += 1
+		entry = {
+			Order = (tonumber(string.match(slot.Name, "%d+")) or 999) + sequence * 1000,
+		}
+		captured[slot] = entry
 	end
 
 	local nameLabel = slot:FindFirstChild("ResourceName", true)
@@ -39,21 +41,33 @@ local function register(slot)
 	if countLabel and countLabel:IsA("TextLabel") and countLabel.Text ~= "" then
 		entry.Count = countLabel.Text
 	end
+
+	if entry.Name and Rewards.OnSlotFilled then
+		task.spawn(Rewards.OnSlotFilled)
+	end
 end
 
 local function hook(app, resGui)
+	if hooked[resGui] then
+		return
+	end
+	hooked[resGui] = true
+
 	local function onDescendant(desc)
+		if not app.Running then
+			return
+		end
 		if string.find(desc.Name, SLOT_PATTERN) then
 			register(desc)
-		elseif desc.Name == "ResourceName" or desc.Name == "CountBadgeLabel" then
+		elseif (desc.Name == "ResourceName" or desc.Name == "CountBadgeLabel") and desc:IsA("TextLabel") then
 			local slot = findSlot(desc, resGui)
 			if slot then
 				register(slot)
-				if desc:IsA("TextLabel") then
-					app:Connect(desc:GetPropertyChangedSignal("Text"), function()
+				desc:GetPropertyChangedSignal("Text"):Connect(function()
+					if app.Running then
 						register(slot)
-					end)
-				end
+					end
+				end)
 			end
 		end
 	end
@@ -77,24 +91,23 @@ function Rewards.Init(app)
 	end)
 end
 
-function Rewards.Scan()
-	local gui = getGui()
-	local resGui = gui and gui:FindFirstChild("ResourcesGet")
-	if not resGui then
-		return
-	end
-	for _, desc in ipairs(resGui:GetDescendants()) do
-		if string.find(desc.Name, SLOT_PATTERN) then
-			register(desc)
+function Rewards.Count()
+	local total = 0
+	for _, entry in pairs(captured) do
+		if entry.Name then
+			total += 1
 		end
 	end
+	return total
 end
 
 function Rewards.Get()
-	Rewards.Scan()
 	local list = {}
-	for _, entry in pairs(Rewards.Captured) do
-		if entry.Name or entry.Count then
+	for slot, entry in pairs(captured) do
+		if slot.Parent then
+			register(slot)
+		end
+		if entry.Name then
 			table.insert(list, entry)
 		end
 	end
@@ -105,7 +118,7 @@ function Rewards.Get()
 end
 
 function Rewards.Clear()
-	table.clear(Rewards.Captured)
+	table.clear(captured)
 end
 
 return Rewards

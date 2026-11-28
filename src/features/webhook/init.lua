@@ -1,22 +1,24 @@
 local Import = ...
 local Services = Import("src/core/Services")
 local Http = Import("src/core/Http")
+local MatchUI = Import("src/game/MatchUI")
 local Tracker = Import("src/features/webhook/Tracker")
 local Embed = Import("src/features/webhook/Embed")
 local Rewards = Import("src/features/webhook/Rewards")
+
+local END_READ_DELAY = 0.6
 
 local Webhook = {
 	Name = "Webhook",
 	Config = Import("src/features/webhook/Config"),
 	State = Tracker.NewState(),
+	Phase = "playing",
+	Pending = nil,
+	_strongHint = nil,
+	_weakHint = nil,
+	_replayQueued = false,
 	_running = false,
 }
-
-function Webhook:Init(app)
-	self.App = app
-	Tracker.OnReset = Rewards.Clear
-	self:Start()
-end
 
 function Webhook:IsValidPlace()
 	return game.PlaceId == self.Config.PlaceId
@@ -26,65 +28,134 @@ function Webhook:IsRunning()
 	return self._running and self.App.Running
 end
 
-function Webhook:CanSend()
-	local cfg = self.Config
-	return cfg.Enabled and cfg.Url ~= "" and self:IsValidPlace() and Http.IsSupported()
-end
-
-function Webhook:SendMatch(forcedOutcome)
-	local cfg, state = self.Config, self.State
-	if not self:CanSend() or state.Sent or os.clock() - state.LastSendClock < cfg.MinInterval then
-		return
-	end
-
-	pcall(Tracker.UpdateHud, state)
-	local results = Tracker.ReadResults()
-	results.Rewards = Rewards.Get()
-	local outcome = forcedOutcome or results.Outcome
-	if not outcome then
-		return
-	end
-	state.Sent = true
-	state.LastSendClock = os.clock()
-	if outcome == "VICTORY" then
-		state.Wins += 1
-	else
-		state.Losses += 1
-	end
-
-	if outcome == "VICTORY" and not cfg.SendOnVictory then return end
-	if outcome == "DEFEAT" and not cfg.SendOnDefeat then return end
-
-	Http.PostJson(Http.WithQuery(cfg.Url, "with_components=true"), Embed.Match(cfg, state, results, outcome))
+function Webhook:Post(payload)
+	return Http.PostJson(Http.WithQuery(self.Config.Url, "with_components=true"), payload)
 end
 
 function Webhook:SendTest()
-	return Http.PostJson(Http.WithQuery(self.Config.Url, "with_components=true"), Embed.Test(self.Config))
+	return self:Post(Embed.Test(self.Config))
+end
+
+function Webhook:OnMatchEnd(hint, strong)
+	if not self:IsRunning() then
+		return
+	end
+
+	if self.Phase == "ending" then
+		if strong and hint then
+			self._strongHint = hint
+		elseif hint and not self._weakHint then
+			self._weakHint = hint
+		end
+		return
+	end
+	if self.Phase ~= "playing" then
+		return
+	end
+
+	self.Phase = "ending"
+	self._replayQueued = false
+	Rewards.Clear()
+	self._strongHint = strong and hint or nil
+	self._weakHint = not strong and hint or nil
+
+	task.delay(END_READ_DELAY, function()
+		local results = Tracker.ReadResults()
+		local outcome = self._strongHint or results.Outcome or self._weakHint
+		if not outcome then
+			self.Phase = "playing"
+			return
+		end
+
+		local state = self.State
+		if outcome == "VICTORY" then
+			state.Wins += 1
+		else
+			state.Losses += 1
+		end
+
+		local pending = {
+			Outcome = outcome,
+			MapAndTier = results.MapAndTier,
+			MapId = state.MapId,
+			GamemodeId = state.GamemodeId,
+			Duration = os.clock() - state.StartClock,
+			EndedAt = os.clock(),
+		}
+		self.Pending = pending
+		self.Phase = "pending"
+
+		if self._replayQueued then
+			self._replayQueued = false
+			self:OnReplay()
+		end
+
+		task.delay(self.Config.FallbackTimeout, function()
+			if self.Pending == pending then
+				Tracker.ResetMatch(self.State)
+				self:Finalize(pending)
+			end
+		end)
+	end)
+end
+
+function Webhook:OnReplay()
+	if self.Phase == "ending" then
+		self._replayQueued = true
+		return
+	end
+	local pending = self.Pending
+	if self.Phase ~= "pending" or not pending or MatchUI.IsResultsOpen() == true then
+		return
+	end
+	self.Phase = "sending"
+	Tracker.ResetMatch(self.State)
+
+	task.delay(self.Config.SendDelay, function()
+		self:Finalize(pending)
+	end)
+end
+
+function Webhook:Finalize(pending)
+	if self.Pending ~= pending then
+		return
+	end
+	self.Pending = nil
+
+	local deadline = os.clock() + self.Config.RewardsWait
+	while Rewards.Count() == 0 and os.clock() < deadline and self:IsRunning() do
+		task.wait(0.2)
+	end
+
+	local rewards = Rewards.Get()
+	Rewards.Clear()
+	self.Phase = "playing"
+
+	local cfg = self.Config
+	if not cfg.Enabled or cfg.Url == "" or not Http.IsSupported() then
+		return
+	end
+	if pending.Outcome == "VICTORY" and not cfg.SendOnVictory then return end
+	if pending.Outcome == "DEFEAT" and not cfg.SendOnDefeat then return end
+
+	self:Post(Embed.Match(cfg, pending, rewards, self.State))
 end
 
 function Webhook:_watchResults()
 	local gui = Services.LocalPlayer:WaitForChild("PlayerGui")
-	local matchGui = gui:WaitForChild("MatchResults", 30)
+	local matchGui = gui:WaitForChild("MatchResults", 60)
 	local root = matchGui and matchGui:WaitForChild("MatchResultsRoot", 30)
 	if not root or not self:IsRunning() then
 		return
-	end
-
-	local function delayedSend(outcome)
-		task.delay(1.5, function()
-			if self:IsRunning() then
-				self:SendMatch(outcome)
-			end
-		end)
 	end
 
 	local matchFrame = root:WaitForChild("MatchResults", 15)
 	if matchFrame then
 		self.App:Connect(matchFrame:GetPropertyChangedSignal("Visible"), function()
 			if matchFrame.Visible then
-				delayedSend(nil)
-			elseif Tracker.ResetMatch(self.State) then
-				Rewards.Clear()
+				self:OnMatchEnd(nil, false)
+			else
+				self:OnReplay()
 			end
 		end)
 	end
@@ -92,8 +163,8 @@ function Webhook:_watchResults()
 	pcall(function()
 		local fade = root:WaitForChild("VictoryBanner", 15).Text.ClipFrame.FadeGroup
 		self.App:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 and not self.State.Sent then
-				delayedSend("VICTORY")
+			if fade.GroupTransparency < 0.5 then
+				self:OnMatchEnd("VICTORY", true)
 			end
 		end)
 	end)
@@ -101,8 +172,8 @@ function Webhook:_watchResults()
 	pcall(function()
 		local fade = root:WaitForChild("LossBanner", 15).ClipFrame.FadeGroup
 		self.App:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 and not self.State.Sent then
-				delayedSend("DEFEAT")
+			if fade.GroupTransparency < 0.5 then
+				self:OnMatchEnd("DEFEAT", true)
 			end
 		end)
 	end)
@@ -111,16 +182,24 @@ function Webhook:_watchResults()
 	local remote = network and network:FindFirstChild("MatchResults_OutcomeBanner")
 	if remote and remote:IsA("RemoteEvent") then
 		self.App:Connect(remote.OnClientEvent, function(data)
-			delayedSend(Tracker.ParseOutcome(data))
+			self:OnMatchEnd(Tracker.ParseOutcome(data), false)
 		end)
 	end
 end
 
-function Webhook:Start()
-	if self._running or not self:IsValidPlace() then
+function Webhook:Init(app)
+	self.App = app
+	if not self:IsValidPlace() then
 		return
 	end
 	self._running = true
+
+	Tracker.OnAreasReset = function()
+		self:OnReplay()
+	end
+	Rewards.OnSlotFilled = function()
+		self:OnReplay()
+	end
 
 	task.spawn(function()
 		while self:IsRunning() do
@@ -130,7 +209,7 @@ function Webhook:Start()
 	end)
 
 	task.spawn(function()
-		pcall(Rewards.Init, self.App)
+		pcall(Rewards.Init, app)
 	end)
 
 	task.spawn(function()
@@ -140,6 +219,7 @@ end
 
 function Webhook:Stop()
 	self._running = false
+	self.Pending = nil
 end
 
 return Webhook

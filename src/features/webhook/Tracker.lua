@@ -1,24 +1,17 @@
 local Import = ...
 local Services = Import("src/core/Services")
+local MatchUI = Import("src/game/MatchUI")
 
-local LocalPlayer = Services.LocalPlayer
 local Workspace = Services.Workspace
 
-local Tracker = {}
+local Tracker = {
+	OnAreasReset = nil,
+}
 
 function Tracker.NewState()
 	return {
 		StartClock = os.clock(),
-		Sent = false,
-		LastSendClock = 0,
-		StageName = "Unknown",
-		AreasText = "N/A",
 		AreaCurrent = 0,
-		AreaTotal = 0,
-		EnemiesText = "0",
-		TimerText = "0:00",
-		WaveText = "N/A",
-		Modifiers = {},
 		GamemodeId = "N/A",
 		MapId = "N/A",
 		Wins = 0,
@@ -27,113 +20,53 @@ function Tracker.NewState()
 end
 
 function Tracker.ResetMatch(state)
-	if state.Sent and os.clock() - state.LastSendClock < 15 then
-		return false
-	end
-	state.Sent = false
 	state.StartClock = os.clock()
-	return true
 end
 
-local function getGui()
-	return LocalPlayer:FindFirstChild("PlayerGui")
-end
-
-local function getPill(stats, name)
+local function getPillText(stats, name)
 	local frame = stats:FindFirstChild(name)
 	local pill = frame and frame:FindFirstChild("Pill")
 	local info = pill and pill:FindFirstChild("Info")
 	local value = info and info:FindFirstChild("Value")
 	if value and value:IsA("TextLabel") then
-		return value.Text, frame.Visible
+		return value.Text
 	end
-	return nil, false
+	return nil
 end
 
 function Tracker.UpdateHud(state)
-	state.GamemodeId = tostring(Workspace:GetAttribute("GamemodeId") or state.GamemodeId)
-	state.MapId = tostring(Workspace:GetAttribute("MapId") or state.MapId)
+	local gamemode = Workspace:GetAttribute("GamemodeId")
+	local map = Workspace:GetAttribute("MapId")
+	if gamemode ~= nil then state.GamemodeId = tostring(gamemode) end
+	if map ~= nil then state.MapId = tostring(map) end
 
-	local gui = getGui()
+	local gui = MatchUI.GetPlayerGui()
 	local hud = gui and gui:FindFirstChild("HUD")
 	local stageHud = hud and hud:FindFirstChild("StageGameplayHUD")
 	local content = stageHud and stageHud:FindFirstChild("Content")
 	local header = content and content:FindFirstChild("Header")
-	if not header then
-		return
-	end
-
-	local stageLabel = header:FindFirstChild("StageLabel")
-	if stageLabel and stageLabel:IsA("TextLabel") and stageLabel.Text ~= "" then
-		state.StageName = stageLabel.Text
-	end
-
-	local stats = header:FindFirstChild("Stats")
+	local stats = header and header:FindFirstChild("Stats")
 	if not stats then
 		return
 	end
 
-	local areas = getPill(stats, "Areas")
-	if areas and areas ~= "" then
-		local cur, tot = string.match(areas, "(%d+)%s*/%s*(%d+)")
-		cur, tot = tonumber(cur), tonumber(tot)
-		if state.Sent and cur == 1 and state.AreaCurrent > 1 and Tracker.ResetMatch(state) and Tracker.OnReset then
-			Tracker.OnReset()
+	local areas = getPillText(stats, "Areas")
+	local current = areas and tonumber(string.match(areas, "(%d+)%s*/"))
+	if current then
+		if current == 1 and state.AreaCurrent > 1 and Tracker.OnAreasReset then
+			task.spawn(Tracker.OnAreasReset)
 		end
-		state.AreasText = areas
-		state.AreaCurrent = cur or state.AreaCurrent
-		state.AreaTotal = tot or state.AreaTotal
+		state.AreaCurrent = current
 	end
-
-	local enemies = getPill(stats, "Enemies")
-	if enemies and enemies ~= "" then
-		state.EnemiesText = enemies
-	end
-
-	local timer = getPill(stats, "Timer")
-	if timer and timer ~= "" then
-		state.TimerText = timer
-	end
-
-	local wave, waveVisible = getPill(stats, "Wave")
-	local timerWave, timerWaveVisible = getPill(stats, "TimerWave")
-	if waveVisible and wave then
-		state.WaveText = wave
-	elseif timerWaveVisible and timerWave then
-		state.WaveText = timerWave
-	else
-		state.WaveText = "N/A"
-	end
-
-	local modifiers = stats:FindFirstChild("Modifiers")
-	local chips = modifiers and modifiers:FindFirstChild("Chips")
-	if chips then
-		local active = {}
-		for _, chip in ipairs(chips:GetChildren()) do
-			if chip:IsA("Frame") and chip.Visible then
-				table.insert(active, chip.Name)
-			end
-		end
-		if #active > 0 then
-			state.Modifiers = active
-		end
-	end
-end
-
-function Tracker.GetResultsRoot()
-	local gui = getGui()
-	local matchGui = gui and gui:FindFirstChild("MatchResults")
-	return matchGui and matchGui:FindFirstChild("MatchResultsRoot")
 end
 
 function Tracker.ReadResults()
 	local info = {
 		Outcome = nil,
-		HeaderTitle = "",
 		MapAndTier = "",
 	}
 
-	local root = Tracker.GetResultsRoot()
+	local root = MatchUI.GetResultsRoot()
 	if not root then
 		return info
 	end
@@ -141,25 +74,23 @@ function Tracker.ReadResults()
 	local matchFrame = root:FindFirstChild("MatchResults")
 	local victory = root:FindFirstChild("VictoryBanner")
 	local loss = root:FindFirstChild("LossBanner")
+	local headerTitle = ""
 
 	pcall(function()
-		local label = matchFrame.FadeGroup.Window.Header.WindowHeader_TitleLabel
-		if label.Text ~= "" then
-			info.HeaderTitle = label.Text
-		end
+		headerTitle = matchFrame.FadeGroup.Window.Header.WindowHeader_TitleLabel.Text
 	end)
 
 	pcall(function()
-		local title = victory.Text.ClipFrame.FadeGroup.Content.Title
-		if title.Text ~= "" then
-			info.MapAndTier = title.Text
+		local title = victory.Text.ClipFrame.FadeGroup.Content.Title.Text
+		if title ~= "" then
+			info.MapAndTier = title
 		end
 	end)
 	if info.MapAndTier == "" then
 		pcall(function()
-			local title = loss.ClipFrame.FadeGroup.Content.Content.Title
-			if title.Text ~= "" then
-				info.MapAndTier = title.Text
+			local title = loss.ClipFrame.FadeGroup.Content.Content.Title.Text
+			if title ~= "" then
+				info.MapAndTier = title
 			end
 		end)
 	end
@@ -167,16 +98,21 @@ function Tracker.ReadResults()
 	pcall(function()
 		if victory.Text.ClipFrame.FadeGroup.GroupTransparency < 0.85 then
 			info.Outcome = "VICTORY"
-		elseif loss.ClipFrame.FadeGroup.GroupTransparency < 0.85 then
-			info.Outcome = "DEFEAT"
 		end
 	end)
+	if not info.Outcome then
+		pcall(function()
+			if loss.ClipFrame.FadeGroup.GroupTransparency < 0.85 then
+				info.Outcome = "DEFEAT"
+			end
+		end)
+	end
 
-	if not info.Outcome and matchFrame and matchFrame.Visible then
-		local lower = string.lower(info.HeaderTitle)
+	if not info.Outcome and matchFrame and matchFrame.Visible and headerTitle ~= "" then
+		local lower = string.lower(headerTitle)
 		if string.find(lower, "lost") or string.find(lower, "defeat") or string.find(lower, "fail") or string.find(lower, "time") then
 			info.Outcome = "DEFEAT"
-		elseif lower ~= "" then
+		else
 			info.Outcome = "VICTORY"
 		end
 	end

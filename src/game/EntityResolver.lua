@@ -13,7 +13,11 @@ local Resolver = {
 	SubmitOrder = nil,
 }
 
+local RETRY_INTERVAL = 15
+
 local visited = {}
+local lastAttempt = -math.huge
+local deepScanned = false
 
 local function inspect(fn, depth)
 	if depth > 8 or type(fn) ~= "function" or visited[fn] then
@@ -100,9 +104,21 @@ local function scanClientModules()
 end
 
 function Resolver.Init()
+	if Resolver.ReplicationState then
+		return true
+	end
+	if os.clock() - lastAttempt < RETRY_INTERVAL then
+		return false
+	end
+	lastAttempt = os.clock()
+	table.clear(visited)
+
 	scanOrderService()
 	if not Resolver.ReplicationState then scanInputConnections() end
-	if not Resolver.ReplicationState then scanClientModules() end
+	if not Resolver.ReplicationState and not deepScanned then
+		deepScanned = true
+		scanClientModules()
+	end
 	return Resolver.ReplicationState ~= nil
 end
 

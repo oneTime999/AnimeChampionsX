@@ -27,7 +27,9 @@ function Window:Build(app)
 
 	for _, path in ipairs(TABS) do
 		local tab = Import(path)
-		pcall(tab.Build, tab, win, app, Fluent)
+		if tab then
+			pcall(tab.Build, tab, win, app, Fluent)
+		end
 	end
 
 	win:SelectTab(1)

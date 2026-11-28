@@ -8,7 +8,9 @@ return {
 	Username = "Anime Champions X - Run Logger",
 	SendOnVictory = true,
 	SendOnDefeat = true,
-	MinInterval = 6,
+	SendDelay = 1,
+	RewardsWait = 3,
+	FallbackTimeout = 120,
 
 	Emojis = {
 		Victory = "<:trofeu:1576003939609084027>",

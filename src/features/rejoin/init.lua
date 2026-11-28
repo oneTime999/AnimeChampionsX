@@ -67,13 +67,6 @@ function Rejoin:Init(app)
 			self:Trigger()
 		end
 	end)
-
-	app:Connect(Services.TeleportService.TeleportInitFailed, function(player)
-		if player == Services.LocalPlayer and self._triggered then
-			task.wait(self.RetryDelay)
-			self:Teleport()
-		end
-	end)
 end
 
 return Rejoin
