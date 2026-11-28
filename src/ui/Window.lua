@@ -16,7 +16,7 @@ function Window:Build(app)
 
 	local win = Fluent:CreateWindow({
 		Title = "AnimeChampionsX",
-		SubTitle = "by oneTime999",
+		SubTitle = "by onetime.999",
 		TabWidth = 160,
 		Size = UDim2.fromOffset(560, 420),
 		Acrylic = false,
