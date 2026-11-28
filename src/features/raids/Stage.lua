@@ -1,6 +1,5 @@
 local Import = ...
 local Remotes = Import("src/core/Remotes")
-local MatchUI = Import("src/game/MatchUI")
 local CardWatcher = Import("src/features/raids/CardWatcher")
 
 local Stage = {}
@@ -30,11 +29,23 @@ function Stage.Run(raids)
 		if raids:IsValidPlace() then
 			if cfg.AutoStage then Stage.ReadyNext() end
 			if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
-			if cfg.AutoRetry and MatchUI.IsResultsOpen() ~= false then Stage.VoteRetry() end
 			task.wait(cfg.StageCycleInterval)
 		else
 			task.wait(1)
 		end
+	end
+end
+
+function Stage.RunRetry(raids)
+	local cfg = raids.Config
+	local lastVote = -math.huge
+	while raids:IsRunning() do
+		if cfg.AutoRetry and raids:IsValidPlace() and (raids.RetryRequested or os.clock() - lastVote >= cfg.RetryInterval) then
+			raids.RetryRequested = false
+			lastVote = os.clock()
+			Stage.VoteRetry()
+		end
+		task.wait(0.25)
 	end
 end
 

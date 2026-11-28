@@ -11,6 +11,7 @@ return {
 
 	OrderInterval = 0.6,
 	StageCycleInterval = 1.0,
+	RetryInterval = 5,
 	RepositionDistance = 12,
 	PositionOffset = Vector3.new(0, 1.5, 3),
 	DismissClick = Vector2.new(0.12, 0.82),

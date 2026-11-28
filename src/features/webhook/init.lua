@@ -131,6 +131,11 @@ function Webhook:Finalize(pending)
 	Rewards.Clear()
 	self.Phase = "playing"
 
+	local raids = self.App:Get("raids")
+	if raids and raids.RequestRetry then
+		raids:RequestRetry()
+	end
+
 	local cfg = self.Config
 	if not cfg.Enabled or cfg.Url == "" or not Http.IsSupported() then
 		return

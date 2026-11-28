@@ -9,6 +9,7 @@ local Raids = {
 	Name = "Raids",
 	Config = Import("src/features/raids/Config"),
 	_running = false,
+	RetryRequested = false,
 }
 
 function Raids:Init(app)
@@ -33,7 +34,12 @@ function Raids:Start()
 	self._running = true
 	task.spawn(Combat.Run, self)
 	task.spawn(Stage.Run, self)
+	task.spawn(Stage.RunRetry, self)
 	task.spawn(Chest.Run, self)
+end
+
+function Raids:RequestRetry()
+	self.RetryRequested = true
 end
 
 function Raids:Stop()
