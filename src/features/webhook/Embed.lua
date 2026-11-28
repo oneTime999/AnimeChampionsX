@@ -48,11 +48,29 @@ local function rewardIcon(cfg, reward)
 	return cfg.Emojis.Reward
 end
 
+local function groupDigits(value)
+	local formatted = tostring(math.floor(value))
+	local count
+	repeat
+		formatted, count = string.gsub(formatted, "^(-?%d+)(%d%d%d)", "%1,%2")
+	until count == 0
+	return formatted
+end
+
+local function formatAmount(value)
+	if value >= 1e9 then
+		return string.format("%.2fB", value / 1e9)
+	elseif value >= 1e6 then
+		return string.format("%.2fM", value / 1e6)
+	end
+	return groupDigits(value)
+end
+
 local function footer()
 	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":R>"
 end
 
-function Embed.Match(cfg, match, rewards, session)
+function Embed.Match(cfg, match, rewards, session, resources)
 	local e = cfg.Emojis
 	local isWin = match.Outcome == "VICTORY"
 	local map = match.MapAndTier ~= "" and match.MapAndTier or string.format("%s (%s)", match.MapId, match.GamemodeId)
@@ -70,6 +88,11 @@ function Embed.Match(cfg, match, rewards, session)
 		rewardLines[1] = line(e, "No items shown")
 	end
 
+	local resourceLines = {}
+	for _, resource in ipairs(resources or {}) do
+		table.insert(resourceLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, resource.Label), resource.Label, formatAmount(resource.Amount))))
+	end
+
 	local children = {
 		text("## " .. (isWin and e.Victory .. " Victory" or e.Defeat .. " Defeat")),
 		text("-# Raid\n" .. INDENT .. "**" .. map .. "**"),
@@ -84,8 +107,15 @@ function Embed.Match(cfg, match, rewards, session)
 		separator(),
 		text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
 		separator(),
-		text(footer()),
 	}
+
+	if #resourceLines > 0 then
+		local header = "-# Resources" .. (e.Resources ~= "" and " " .. e.Resources or "")
+		table.insert(children, text(clip(header .. "\n" .. table.concat(resourceLines, "\n"), 3800)))
+		table.insert(children, separator())
+	end
+
+	table.insert(children, text(footer()))
 
 	return {
 		username = cfg.Username,

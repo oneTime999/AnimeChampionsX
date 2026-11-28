@@ -5,6 +5,7 @@ local MatchUI = Import("src/game/MatchUI")
 local Tracker = Import("src/features/webhook/Tracker")
 local Embed = Import("src/features/webhook/Embed")
 local Rewards = Import("src/features/webhook/Rewards")
+local Inventory = Import("src/game/Inventory")
 
 local END_READ_DELAY = 0.6
 local REARM_MIN_TIME = 10
@@ -178,7 +179,16 @@ function Webhook:Finalize(pending)
 	if pending.Outcome == "VICTORY" and not cfg.SendOnVictory then return end
 	if pending.Outcome == "DEFEAT" and not cfg.SendOnDefeat then return end
 
-	self:Post(Embed.Match(cfg, pending, rewards, self.State))
+	local resources = {}
+	local items = Inventory.GetItems()
+	for _, entry in ipairs(cfg.Resources) do
+		local amount = Inventory.Find(items, entry.Key)
+		if amount then
+			table.insert(resources, { Label = entry.Label, Amount = amount })
+		end
+	end
+
+	self:Post(Embed.Match(cfg, pending, rewards, self.State, resources))
 end
 
 function Webhook:_watchResults()

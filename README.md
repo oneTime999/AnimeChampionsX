@@ -26,6 +26,7 @@ src/
 │   ├── EntityResolver.lua  -- ClientID -> ServerID
 │   ├── Orders.lua          -- EngagePack order dispatch
 │   ├── MatchUI.lua         -- match results UI helpers
+│   ├── Inventory.lua       -- inventory ItemGrid totals
 │   └── Prompts.lua         -- ProximityPrompt trigger
 ├── features/
 │   ├── farm/

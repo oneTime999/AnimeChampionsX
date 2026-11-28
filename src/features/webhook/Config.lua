@@ -21,8 +21,16 @@ return {
 		Losses = "<:derrota:1576004141174620282>",
 		Player = "<:user:1576071379449544904>",
 		Rewards = "<:presente:1576003993384124528>",
+		Resources = "",
 		Reward = "▫️",
 		Test = "✅",
+	},
+
+	Resources = {
+		{ Key = "gold", Label = "Gold" },
+		{ Key = "gem", Label = "Gems" },
+		{ Key = "trait", Label = "Trait Tokens" },
+		{ Key = "medal", Label = "Raid Medals" },
 	},
 
 	RewardIcons = {
