@@ -27,8 +27,12 @@ function Tracker.NewState()
 end
 
 function Tracker.ResetMatch(state)
+	if state.Sent and os.clock() - state.LastSendClock < 15 then
+		return false
+	end
 	state.Sent = false
 	state.StartClock = os.clock()
+	return true
 end
 
 local function getGui()
@@ -73,8 +77,8 @@ function Tracker.UpdateHud(state)
 	if areas and areas ~= "" then
 		local cur, tot = string.match(areas, "(%d+)%s*/%s*(%d+)")
 		cur, tot = tonumber(cur), tonumber(tot)
-		if state.Sent and cur == 1 and state.AreaCurrent > 1 then
-			Tracker.ResetMatch(state)
+		if state.Sent and cur == 1 and state.AreaCurrent > 1 and Tracker.ResetMatch(state) and Tracker.OnReset then
+			Tracker.OnReset()
 		end
 		state.AreasText = areas
 		state.AreaCurrent = cur or state.AreaCurrent
@@ -127,7 +131,6 @@ function Tracker.ReadResults()
 		Outcome = nil,
 		HeaderTitle = "",
 		MapAndTier = "",
-		Rewards = {},
 	}
 
 	local root = Tracker.GetResultsRoot()
@@ -177,14 +180,6 @@ function Tracker.ReadResults()
 			info.Outcome = "VICTORY"
 		end
 	end
-
-	pcall(function()
-		for _, desc in ipairs(matchFrame.FadeGroup.Window.Content:GetDescendants()) do
-			if desc:IsA("TextLabel") and desc.Visible and desc.Text ~= "" then
-				table.insert(info.Rewards, desc.Text)
-			end
-		end
-	end)
 
 	return info
 end

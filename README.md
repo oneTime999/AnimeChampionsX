@@ -37,6 +37,7 @@ src/
 │       ├── init.lua        -- result watchers + send logic
 │       ├── Config.lua      -- default values
 │       ├── Tracker.lua     -- HUD + match results reader
+│       ├── Rewards.lua     -- ResourcesGet popup interceptor
 │       └── Embed.lua       -- Discord payloads
 └── ui/
     ├── Window.lua          -- Fluent window + tab list

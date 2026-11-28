@@ -3,6 +3,7 @@ local Services = Import("src/core/Services")
 local Http = Import("src/core/Http")
 local Tracker = Import("src/features/webhook/Tracker")
 local Embed = Import("src/features/webhook/Embed")
+local Rewards = Import("src/features/webhook/Rewards")
 
 local Webhook = {
 	Name = "Webhook",
@@ -13,6 +14,7 @@ local Webhook = {
 
 function Webhook:Init(app)
 	self.App = app
+	Tracker.OnReset = Rewards.Clear
 	self:Start()
 end
 
@@ -37,6 +39,7 @@ function Webhook:SendMatch(forcedOutcome)
 
 	pcall(Tracker.UpdateHud, state)
 	local results = Tracker.ReadResults()
+	results.Rewards = Rewards.Get()
 	local outcome = forcedOutcome or results.Outcome
 	if not outcome then
 		return
@@ -68,7 +71,7 @@ function Webhook:_watchResults()
 	end
 
 	local function delayedSend(outcome)
-		task.delay(0.8, function()
+		task.delay(1.5, function()
 			if self:IsRunning() then
 				self:SendMatch(outcome)
 			end
@@ -80,8 +83,8 @@ function Webhook:_watchResults()
 		self.App:Connect(matchFrame:GetPropertyChangedSignal("Visible"), function()
 			if matchFrame.Visible then
 				delayedSend(nil)
-			else
-				Tracker.ResetMatch(self.State)
+			elseif Tracker.ResetMatch(self.State) then
+				Rewards.Clear()
 			end
 		end)
 	end
@@ -124,6 +127,10 @@ function Webhook:Start()
 			pcall(Tracker.UpdateHud, self.State)
 			task.wait(0.5)
 		end
+	end)
+
+	task.spawn(function()
+		pcall(Rewards.Init, self.App)
 	end)
 
 	task.spawn(function()

@@ -61,7 +61,9 @@ function Embed.Match(cfg, state, results, outcome)
 
 	local rewardLines = {}
 	for _, reward in ipairs(results.Rewards) do
-		table.insert(rewardLines, line(e, rewardIcon(cfg, reward) .. " **" .. reward .. "**"))
+		local name = reward.Name or "Unknown"
+		local count = string.gsub(reward.Count or "x1", "^[xX]%s*", "")
+		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, name), name, count)))
 	end
 	if #rewardLines == 0 then
 		rewardLines[1] = line(e, "No items shown")
