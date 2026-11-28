@@ -31,7 +31,11 @@ local function Import(path)
 		cache[path] = false
 		return nil
 	end
-	local result = chunk(Import)
+	local success, result = pcall(chunk, Import)
+	if not success then
+		cache[path] = false
+		return nil
+	end
 	cache[path] = result == nil and true or result
 	return cache[path]
 end

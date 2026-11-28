@@ -10,6 +10,7 @@ local Raids = {
 	Config = Import("src/features/raids/Config"),
 	_running = false,
 	RetryRequested = false,
+	Busy = false,
 }
 
 function Raids:Init(app)

@@ -105,7 +105,7 @@ end
 function Packs.GetName(packId, data)
 	local cached = nameCache[packId]
 	if cached and os.clock() - cached.At < NAME_TTL then
-		return cached.Name
+		return cached.Name or nil
 	end
 
 	if data == nil then
@@ -132,8 +132,8 @@ function Packs.GetName(packId, data)
 
 	if name then
 		name = cleanName(name)
-		nameCache[packId] = { Name = name, At = os.clock() }
 	end
+	nameCache[packId] = { Name = name or false, At = os.clock() }
 	return name
 end
 

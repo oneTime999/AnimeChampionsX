@@ -27,6 +27,15 @@ end
 function App:Connect(signal, fn)
 	local conn = signal:Connect(fn)
 	table.insert(self.Connections, conn)
+	if #self.Connections > 200 then
+		local alive = {}
+		for _, item in ipairs(self.Connections) do
+			if item.Connected then
+				table.insert(alive, item)
+			end
+		end
+		self.Connections = alive
+	end
 	return conn
 end
 

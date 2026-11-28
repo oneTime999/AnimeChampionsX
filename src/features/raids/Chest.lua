@@ -92,7 +92,9 @@ function Chest.Run(raids)
 		if cfg.AutoChest and raids:IsValidPlace() then
 			local root, prompt = Chest.Find()
 			if prompt and os.clock() - (attempts[prompt] or -math.huge) > RETRY_COOLDOWN then
-				Chest.Collect(root, prompt, raids)
+				raids.Busy = true
+				pcall(Chest.Collect, root, prompt, raids)
+				raids.Busy = false
 				attempts[prompt] = os.clock()
 			end
 		end

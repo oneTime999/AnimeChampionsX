@@ -8,7 +8,7 @@ local Combat = {}
 function Combat.Run(raids)
 	local cfg = raids.Config
 	while raids:IsRunning() do
-		if not cfg.AutoFarm or not raids:IsValidPlace() then
+		if not cfg.AutoFarm or raids.Busy or not raids:IsValidPlace() then
 			task.wait(0.3)
 			continue
 		end
@@ -22,7 +22,7 @@ function Combat.Run(raids)
 		Character.TeleportTo(pos, cfg.PositionOffset)
 		task.wait(0.25)
 
-		while cfg.AutoFarm and raids:IsRunning() and raids:IsValidPlace() and Packs.IsActive(packId) do
+		while cfg.AutoFarm and not raids.Busy and raids:IsRunning() and raids:IsValidPlace() and Packs.IsActive(packId) do
 			local current = Packs.GetCentroid(packId)
 			if current and Character.DistanceTo(current) > cfg.RepositionDistance then
 				Character.TeleportTo(current, cfg.PositionOffset)
