@@ -28,9 +28,9 @@ return {
 
 	Resources = {
 		{ Key = "gold", Label = "Gold" },
-		{ Key = "gem", Label = "Gems" },
-		{ Key = "trait", Label = "Trait Tokens" },
-		{ Key = "medal", Label = "Raid Medals" },
+		{ Key = "gems", Label = "Gems" },
+		{ Key = "trait_tokens", Label = "Trait Tokens" },
+		{ Key = "raid_medal", Label = "Raid Medals" },
 	},
 
 	RewardIcons = {
