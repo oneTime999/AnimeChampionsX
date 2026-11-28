@@ -9,7 +9,15 @@ local function Import(path)
 	if cache[path] ~= nil then
 		return cache[path] or nil
 	end
-	local ok, source = pcall(game.HttpGet, game, BASE_URL .. path .. ".lua")
+	local ok, source
+	for attempt = 1, 3 do
+		ok, source = pcall(game.HttpGet, game, BASE_URL .. path .. ".lua")
+		if ok and type(source) == "string" and source ~= "" then
+			break
+		end
+		ok = false
+		task.wait(attempt)
+	end
 	local chunk = ok and loadstring(source, "=" .. path)
 	if not chunk then
 		cache[path] = false

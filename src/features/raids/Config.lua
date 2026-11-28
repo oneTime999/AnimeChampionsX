@@ -14,6 +14,9 @@ return {
 	RepositionDistance = 12,
 	PositionOffset = Vector3.new(0, 1.5, 3),
 	DismissClick = Vector2.new(0.12, 0.82),
+	DismissDelay = 1.5,
+	DismissRetry = 2,
+	DismissMaxClicks = 5,
 
 	CardPriority = {
 		"second_wind",

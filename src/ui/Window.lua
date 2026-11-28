@@ -12,7 +12,20 @@ local TABS = {
 }
 
 function Window:Build(app)
-	local Fluent = loadstring(game:HttpGet(FLUENT_URL))()
+	local Fluent
+	for attempt = 1, 3 do
+		local ok, result = pcall(function()
+			return loadstring(game:HttpGet(FLUENT_URL))()
+		end)
+		if ok and result then
+			Fluent = result
+			break
+		end
+		task.wait(attempt)
+	end
+	if not Fluent then
+		return nil
+	end
 	app.Fluent = Fluent
 
 	local win = Fluent:CreateWindow({

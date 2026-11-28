@@ -3,12 +3,13 @@ local Services = Import("src/core/Services")
 local Character = Import("src/core/Character")
 local Input = Import("src/core/Input")
 local Prompts = Import("src/game/Prompts")
+local RewardsPopup = Import("src/game/RewardsPopup")
 
 local Chest = {}
 
 local CHEST_OFFSET = Vector3.new(0, 3, 0)
-local RETRY_COOLDOWN = 5
-local POPUP_TIMEOUT = 4
+local FIRE_ATTEMPTS = 5
+local RETRY_COOLDOWN = 8
 
 function Chest.Find()
 	local maps = Services.Workspace:FindFirstChild("Maps")
@@ -35,43 +36,64 @@ function Chest.Find()
 	return nil
 end
 
-local function hasRewardsPopup()
-	local gui = Services.LocalPlayer:FindFirstChild("PlayerGui")
-	local resGui = gui and gui:FindFirstChild("ResourcesGet")
-	if not resGui then
-		return false
-	end
-	for _, desc in ipairs(resGui:GetDescendants()) do
-		if desc.Name == "ResourceName" and desc:IsA("TextLabel") and desc.Text ~= "" then
-			return true
-		end
-	end
-	return false
+local function isDone(prompt)
+	return RewardsPopup.IsOpen() or not prompt.Parent or not prompt.Enabled
 end
 
-function Chest.Collect(root, prompt, clickScale)
-	Character.TeleportTo(root.Position, CHEST_OFFSET)
-	task.wait(0.3)
-	Prompts.Fire(prompt)
+function Chest.Collect(root, prompt, raids)
+	for _ = 1, FIRE_ATTEMPTS do
+		if not raids:IsRunning() or isDone(prompt) then
+			return
+		end
 
-	local deadline = os.clock() + POPUP_TIMEOUT
-	while not hasRewardsPopup() and os.clock() < deadline do
-		task.wait(0.1)
+		Character.TeleportTo(root.Position, CHEST_OFFSET)
+		local settle = os.clock() + 2
+		while Character.DistanceTo(root.Position) > prompt.MaxActivationDistance and os.clock() < settle do
+			task.wait(0.1)
+		end
+		task.wait(0.3)
+
+		Prompts.Fire(prompt)
+
+		local deadline = os.clock() + 3
+		while not isDone(prompt) and os.clock() < deadline do
+			task.wait(0.2)
+		end
 	end
-	task.wait(0.5)
-	Input.Click(Input.ScreenPoint(clickScale.X, clickScale.Y))
+end
+
+local function runDismiss(raids)
+	local cfg = raids.Config
+	local openSince, lastClick, clicks = nil, 0, 0
+
+	while raids:IsRunning() do
+		if cfg.AutoChest and raids:IsValidPlace() and RewardsPopup.IsOpen() then
+			local now = os.clock()
+			openSince = openSince or now
+			if now - openSince >= cfg.DismissDelay and now - lastClick >= cfg.DismissRetry and clicks < cfg.DismissMaxClicks then
+				clicks += 1
+				lastClick = now
+				Input.Click(Input.ScreenPoint(cfg.DismissClick.X, cfg.DismissClick.Y))
+			end
+		else
+			openSince, lastClick, clicks = nil, 0, 0
+		end
+		task.wait(0.2)
+	end
 end
 
 function Chest.Run(raids)
 	local cfg = raids.Config
 	local attempts = setmetatable({}, { __mode = "k" })
 
+	task.spawn(runDismiss, raids)
+
 	while raids:IsRunning() do
 		if cfg.AutoChest and raids:IsValidPlace() then
 			local root, prompt = Chest.Find()
 			if prompt and os.clock() - (attempts[prompt] or -math.huge) > RETRY_COOLDOWN then
+				Chest.Collect(root, prompt, raids)
 				attempts[prompt] = os.clock()
-				Chest.Collect(root, prompt, cfg.DismissClick)
 			end
 		end
 		task.wait(0.5)
