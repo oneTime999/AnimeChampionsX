@@ -72,17 +72,17 @@ function Embed.Match(cfg, match, rewards, session)
 
 	local children = {
 		text("## " .. (isWin and e.Victory .. " Victory" or e.Defeat .. " Defeat")),
-		text("Raid\n" .. INDENT .. "**" .. map .. "**"),
+		text("-# Raid\n" .. INDENT .. "**" .. map .. "**"),
 		separator(),
 		text(table.concat({
-			"Run",
+			"-# Run",
 			line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(match.Duration))),
 			line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, winRate)),
 		}, "\n")),
 		separator(),
-		text("Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
+		text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
 		separator(),
-		text(clip("Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
+		text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
 		separator(),
 		text(footer()),
 	}
