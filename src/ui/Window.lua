@@ -6,6 +6,7 @@ local Window = {}
 
 local TABS = {
 	"src/ui/tabs/Raids",
+	"src/ui/tabs/Webhook",
 	"src/ui/tabs/Settings",
 }
 

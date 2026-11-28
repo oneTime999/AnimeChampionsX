@@ -1,5 +1,7 @@
+local Import = ...
+
 return {
-	PlaceId = 79755351995296,
+	PlaceId = Import("src/core/Places").Raid,
 
 	AutoFarm = false,
 	AutoStage = false,

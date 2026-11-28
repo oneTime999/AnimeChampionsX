@@ -17,20 +17,28 @@ src/
 │   ├── App.lua             -- feature registry, lifecycle, Unload
 │   ├── Services.lua        -- cached game:GetService
 │   ├── Character.lua       -- root part, teleport, distance
-│   └── Remotes.lua         -- ReplicatedStorage.Network (Get / Fire)
+│   ├── Remotes.lua         -- ReplicatedStorage.Network (Get / Fire)
+│   ├── Http.lua            -- executor HTTP request + JSON post
+│   └── Places.lua          -- known PlaceIds
 ├── game/
 │   ├── Packs.lua           -- Shared.combat.Packs wrapper (Jecs)
 │   └── EntityResolver.lua  -- ClientID -> ServerID
 ├── features/
-│   └── raids/
-│       ├── init.lua        -- Start / Stop / Status
+│   ├── raids/
+│   │   ├── init.lua        -- Start / Stop / Status
+│   │   ├── Config.lua      -- default values
+│   │   ├── Combat.lua      -- pack auto farm
+│   │   └── Stage.lua       -- next stage, cards, retry
+│   └── webhook/
+│       ├── init.lua        -- result watchers + send logic
 │       ├── Config.lua      -- default values
-│       ├── Combat.lua      -- pack auto farm
-│       └── Stage.lua       -- next stage, cards, retry
+│       ├── Tracker.lua     -- HUD + match results reader
+│       └── Embed.lua       -- Discord payloads
 └── ui/
     ├── Window.lua          -- Fluent window + tab list
     └── tabs/
         ├── Raids.lua
+        ├── Webhook.lua
         └── Settings.lua
 ```
 

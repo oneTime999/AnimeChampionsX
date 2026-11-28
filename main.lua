@@ -23,6 +23,7 @@ local App = Import("src/core/App")
 App:Init(Import)
 
 App:Register("raids", Import("src/features/raids/init"))
+App:Register("webhook", Import("src/features/webhook/init"))
 
 Import("src/ui/Window"):Build(App, Import)
 
