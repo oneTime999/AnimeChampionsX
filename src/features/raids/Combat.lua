@@ -1,32 +1,9 @@
 local Import = ...
 local Character = Import("src/core/Character")
-local Remotes = Import("src/core/Remotes")
 local Packs = Import("src/game/Packs")
-local Resolver = Import("src/game/EntityResolver")
+local Orders = Import("src/game/Orders")
 
 local Combat = {}
-
-function Combat.DispatchOrder(clientId)
-	local serverId = Resolver.ToServerId(clientId)
-
-	local orderState = Resolver.OrderState
-	if type(orderState) == "table" then
-		orderState.pack = nil
-		orderState.confirmed = false
-	end
-
-	if type(Resolver.SubmitOrder) == "function" then
-		pcall(Resolver.SubmitOrder, clientId)
-	end
-
-	Remotes.Fire("EngagePack", serverId)
-
-	if serverId == clientId and clientId < Resolver.GenerationBit then
-		Remotes.Fire("EngagePack", clientId + Resolver.GenerationBit)
-	end
-
-	return serverId
-end
 
 function Combat.Run(raids)
 	local cfg = raids.Config
@@ -51,7 +28,7 @@ function Combat.Run(raids)
 				Character.TeleportTo(current, cfg.PositionOffset)
 			end
 
-			Combat.DispatchOrder(packId)
+			Orders.Engage(packId)
 			task.wait(cfg.OrderInterval)
 		end
 

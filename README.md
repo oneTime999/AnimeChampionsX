@@ -22,11 +22,15 @@ src/
 │   ├── Input.lua           -- simulated screen clicks
 │   └── Places.lua          -- known PlaceIds
 ├── game/
-│   ├── Packs.lua           -- Shared.combat.Packs wrapper (Jecs)
+│   ├── Packs.lua           -- Shared.combat.Packs wrapper, names, nearest search
 │   ├── EntityResolver.lua  -- ClientID -> ServerID
+│   ├── Orders.lua          -- EngagePack order dispatch
 │   ├── MatchUI.lua         -- match results UI helpers
 │   └── Prompts.lua         -- ProximityPrompt trigger
 ├── features/
+│   ├── farm/
+│   │   ├── init.lua        -- auto farm nearest / selected (outside raids)
+│   │   └── Config.lua      -- default values
 │   ├── antiafk/
 │   │   └── init.lua        -- always-on anti AFK (PC + mobile)
 │   ├── rejoin/
@@ -47,6 +51,7 @@ src/
 └── ui/
     ├── Window.lua          -- Fluent window + tab list
     └── tabs/
+        ├── Main.lua
         ├── Raids.lua
         ├── Webhook.lua
         └── Settings.lua

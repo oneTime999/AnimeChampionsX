@@ -33,6 +33,7 @@ App:Init(Import)
 
 App:Register("antiafk", Import("src/features/antiafk/init"))
 App:Register("rejoin", Import("src/features/rejoin/init"))
+App:Register("farm", Import("src/features/farm/init"))
 App:Register("raids", Import("src/features/raids/init"))
 App:Register("webhook", Import("src/features/webhook/init"))
 

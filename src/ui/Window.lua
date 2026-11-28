@@ -6,6 +6,7 @@ local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/ma
 local Window = {}
 
 local TABS = {
+	"src/ui/tabs/Main",
 	"src/ui/tabs/Raids",
 	"src/ui/tabs/Webhook",
 	"src/ui/tabs/Settings",
