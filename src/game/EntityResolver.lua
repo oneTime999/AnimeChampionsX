@@ -1,14 +1,10 @@
---[[
-	Resolve Client Entity ID -> Server Entity ID (Jecs).
-	Geração 0: ClientID == ServerID. Geração 1+: deslocamento no bit 24.
-]]
 local Import = ...
 local Services = Import("src/core/Services")
 
 local ReplicatedStorage = Services.ReplicatedStorage
 local UserInputService = Services.UserInputService
 
-local GENERATION_BIT = 16777216 -- 2^24
+local GENERATION_BIT = 16777216
 
 local Resolver = {
 	GenerationBit = GENERATION_BIT,

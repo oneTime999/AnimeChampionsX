@@ -1,6 +1,3 @@
---[[
-	Utilitários do personagem local.
-]]
 local Import = ...
 local Services = Import("src/core/Services")
 local LocalPlayer = Services.LocalPlayer

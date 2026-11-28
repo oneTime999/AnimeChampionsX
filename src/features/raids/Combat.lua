@@ -1,6 +1,3 @@
---[[
-	Raids / Combat: busca o pack inimigo mais próximo, posiciona e envia ordem de ataque.
-]]
 local Import = ...
 local Character = Import("src/core/Character")
 local Remotes = Import("src/core/Remotes")
@@ -24,7 +21,6 @@ function Combat.DispatchOrder(clientId)
 
 	Remotes.Fire("EngagePack", serverId)
 
-	-- Fallback quando o resolver não encontrou a geração
 	if serverId == clientId and clientId < Resolver.GenerationBit then
 		Remotes.Fire("EngagePack", clientId + Resolver.GenerationBit)
 	end
@@ -32,7 +28,6 @@ function Combat.DispatchOrder(clientId)
 	return serverId
 end
 
--- Loop principal. `raids` é a feature (Config, Status, IsRunning)
 function Combat.Run(raids)
 	local cfg = raids.Config
 	while raids:IsRunning() do
@@ -43,7 +38,7 @@ function Combat.Run(raids)
 
 		local packId, pos = Packs.FindNearestEnemy()
 		if not packId then
-			raids:SetStatus("⏳ Aguardando próximo grupo...")
+			raids:SetStatus("⏳ Waiting for next pack...")
 			task.wait(0.6)
 			continue
 		end
@@ -58,12 +53,12 @@ function Combat.Run(raids)
 			end
 
 			local serverId = Combat.DispatchOrder(packId)
-			raids:SetStatus(string.format("🔄 Atacando grupo\nClientID: %d → ServerID: %d", packId, serverId))
+			raids:SetStatus(string.format("🔄 Attacking pack\nClientID: %d → ServerID: %d", packId, serverId))
 			task.wait(cfg.OrderInterval)
 		end
 
 		if cfg.AutoFarm then
-			raids:SetStatus(string.format("✅ Grupo %d concluído. Buscando próximo...", packId))
+			raids:SetStatus(string.format("✅ Pack %d cleared. Searching next...", packId))
 			task.wait(0.25)
 		end
 	end

@@ -1,6 +1,3 @@
---[[
-	Raids / Stage: próxima etapa, votação de cartas e retry.
-]]
 local Import = ...
 local Remotes = Import("src/core/Remotes")
 

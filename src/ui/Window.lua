@@ -1,13 +1,9 @@
---[[
-	Janela principal usando o Fluent modificado (PcdFnlBossUI).
-]]
 local Import = ...
 
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 
 local Window = {}
 
--- Abas registradas em ordem (adicione novas aqui)
 local TABS = {
 	"src/ui/tabs/Raids",
 	"src/ui/tabs/Settings",
@@ -30,17 +26,14 @@ function Window:Build(app)
 
 	for _, path in ipairs(TABS) do
 		local tab = Import(path)
-		local ok, err = pcall(tab.Build, tab, win, app, Fluent)
-		if not ok then
-			warn("[AnimeChampionsX] Falha ao criar aba " .. path .. ": " .. tostring(err))
-		end
+		pcall(tab.Build, tab, win, app, Fluent)
 	end
 
 	win:SelectTab(1)
 
 	Fluent:Notify({
 		Title = "AnimeChampionsX",
-		Content = "Carregado com sucesso!",
+		Content = "Loaded successfully!",
 		Duration = 5,
 	})
 

@@ -1,43 +1,43 @@
 # AnimeChampionsX
 
-Script modular para Anime Champions usando a UI [PcdFnlBossUI](https://github.com/oneTime999/PcdFnlBossUI) (Fluent modificado).
+Modular script for Anime Champions using the [PcdFnlBossUI](https://github.com/oneTime999/PcdFnlBossUI) UI (modified Fluent).
 
-## Como usar
+## Loader
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/AnimeChampionsX/main/main.lua"))()
 ```
 
-## Estrutura
+## Structure
 
 ```
-main.lua                    -- loader: Import() de módulos via GitHub raw
+main.lua                    -- loader: imports modules from GitHub raw
 src/
-├── core/                   -- base reutilizável por qualquer feature
-│   ├── App.lua             -- registro de features, ciclo de vida, Unload
-│   ├── Services.lua        -- game:GetService com cache
-│   ├── Character.lua       -- root, teleporte, distância
+├── core/
+│   ├── App.lua             -- feature registry, lifecycle, Unload
+│   ├── Services.lua        -- cached game:GetService
+│   ├── Character.lua       -- root part, teleport, distance
 │   └── Remotes.lua         -- ReplicatedStorage.Network (Get / Fire)
-├── game/                   -- wrappers dos sistemas do jogo
-│   ├── Packs.lua           -- Shared.combat.Packs (Jecs)
-│   └── EntityResolver.lua  -- ClientID → ServerID
+├── game/
+│   ├── Packs.lua           -- Shared.combat.Packs wrapper (Jecs)
+│   └── EntityResolver.lua  -- ClientID -> ServerID
 ├── features/
 │   └── raids/
 │       ├── init.lua        -- Start / Stop / Status
-│       ├── Config.lua      -- valores padrão
-│       ├── Combat.lua      -- auto farm dos packs
-│       └── Stage.lua       -- próxima etapa, cartas, retry
+│       ├── Config.lua      -- default values
+│       ├── Combat.lua      -- pack auto farm
+│       └── Stage.lua       -- next stage, cards, retry
 └── ui/
-    ├── Window.lua          -- janela Fluent + lista de abas
+    ├── Window.lua          -- Fluent window + tab list
     └── tabs/
         ├── Raids.lua
         └── Settings.lua
 ```
 
-## Adicionando uma feature nova
+## Adding a feature
 
-1. Crie `src/features/<nome>/init.lua` com `Init(app)`, `Start()`, `Stop()`.
-2. Registre em `main.lua`: `App:Register("<nome>", Import("src/features/<nome>/init"))`.
-3. Crie `src/ui/tabs/<Nome>.lua` com `Build(win, app, Fluent)` e adicione o caminho em `TABS` no `src/ui/Window.lua`.
+1. Create `src/features/<name>/init.lua` with `Init(app)`, `Start()`, `Stop()`.
+2. Register it in `main.lua`: `App:Register("<name>", Import("src/features/<name>/init"))`.
+3. Create `src/ui/tabs/<Name>.lua` with `Build(win, app, Fluent)` and add its path to `TABS` in `src/ui/Window.lua`.
 
-Cada módulo recebe `Import` via `...` para carregar outros módulos.
+Every module receives `Import` through `...`.

@@ -1,6 +1,3 @@
---[[
-	Wrapper do módulo ReplicatedStorage.Shared.combat.Packs (Jecs).
-]]
 local Import = ...
 local Services = Import("src/core/Services")
 local Character = Import("src/core/Character")
@@ -37,7 +34,6 @@ function Packs.GetSummaries()
 	return {}
 end
 
--- Retorna o pack inimigo ativo mais próximo: packId, posição
 function Packs.FindNearestEnemy()
 	local origin = Character.GetPosition()
 	if not origin then

@@ -1,10 +1,7 @@
---[[
-	Aba: Configurações (tema, configs salvas, unload)
-]]
 local SettingsTab = {}
 
 function SettingsTab:Build(win, app, Fluent)
-	local tab = win:AddTab({ Title = "Configurações", Icon = "settings" })
+	local tab = win:AddTab({ Title = "Settings", Icon = "settings" })
 
 	local SaveManager = Fluent.SaveManager
 	local InterfaceManager = Fluent.InterfaceManager
@@ -23,8 +20,8 @@ function SettingsTab:Build(win, app, Fluent)
 	end
 
 	tab:AddSection("Script"):AddButton({
-		Title = "Descarregar script",
-		Description = "Para tudo e fecha a interface",
+		Title = "Unload script",
+		Description = "Stops everything and closes the UI",
 		Callback = function() app:Unload() end,
 	})
 end

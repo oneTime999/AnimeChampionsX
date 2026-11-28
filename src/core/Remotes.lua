@@ -1,6 +1,3 @@
---[[
-	Acesso centralizado aos RemoteEvents de ReplicatedStorage.Network.
-]]
 local Import = ...
 local Services = Import("src/core/Services")
 local Network = Services.ReplicatedStorage:WaitForChild("Network")

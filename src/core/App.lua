@@ -1,6 +1,3 @@
---[[
-	App: núcleo que guarda features, conexões e ciclo de vida.
-]]
 local App = {
 	Features = {},
 	Connections = {},

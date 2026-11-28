@@ -1,7 +1,3 @@
---[[
-	Feature: Raids
-	Contrato de feature: Init(app), Start(), Stop(), IsRunning()
-]]
 local Import = ...
 local Resolver = Import("src/game/EntityResolver")
 local Combat = Import("src/features/raids/Combat")
@@ -10,7 +6,7 @@ local Stage = Import("src/features/raids/Stage")
 local Raids = {
 	Name = "Raids",
 	Config = Import("src/features/raids/Config"),
-	Status = "Inativo",
+	Status = "Idle",
 	_running = false,
 	_listeners = {},
 }
@@ -50,7 +46,7 @@ end
 function Raids:Stop()
 	self._running = false
 	self.Config.AutoFarm = false
-	self:SetStatus("Pausado")
+	self:SetStatus("Paused")
 end
 
 return Raids
