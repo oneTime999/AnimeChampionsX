@@ -23,6 +23,7 @@ local Webhook = {
 	_endedAt = 0,
 	_rearmAt = math.huge,
 	_newMatchSeen = false,
+	_newMatchAt = 0,
 	_running = false,
 }
 
@@ -47,9 +48,13 @@ function Webhook:Arm()
 	self._newMatchSeen = false
 	self._rearmAt = math.huge
 	Tracker.ResetMatch(self.State)
+	if self._newMatchAt > self._endedAt then
+		self.State.StartClock = self._newMatchAt
+	end
 end
 
 function Webhook:OnNewMatch()
+	self._newMatchAt = os.clock()
 	self:OnReplay()
 	if not self.Armed and os.clock() - self._endedAt >= REARM_MIN_TIME then
 		self._newMatchSeen = true
