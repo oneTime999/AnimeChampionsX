@@ -7,6 +7,7 @@ return {
 	AutoStage = true,
 	AutoCard = true,
 	AutoRetry = true,
+	AutoChest = true,
 
 	OrderInterval = 0.6,
 	StageCycleInterval = 1.0,

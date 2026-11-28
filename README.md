@@ -19,10 +19,13 @@ src/
 │   ├── Character.lua       -- root part, teleport, distance
 │   ├── Remotes.lua         -- ReplicatedStorage.Network (Get / Fire)
 │   ├── Http.lua            -- executor HTTP request + JSON post
+│   ├── Input.lua           -- simulated screen clicks
 │   └── Places.lua          -- known PlaceIds
 ├── game/
 │   ├── Packs.lua           -- Shared.combat.Packs wrapper (Jecs)
-│   └── EntityResolver.lua  -- ClientID -> ServerID
+│   ├── EntityResolver.lua  -- ClientID -> ServerID
+│   ├── MatchUI.lua         -- match results UI helpers
+│   └── Prompts.lua         -- ProximityPrompt trigger
 ├── features/
 │   ├── antiafk/
 │   │   └── init.lua        -- always-on anti AFK (PC + mobile)
@@ -32,7 +35,9 @@ src/
 │   │   ├── init.lua        -- Start / Stop / Status
 │   │   ├── Config.lua      -- default values
 │   │   ├── Combat.lua      -- pack auto farm
-│   │   └── Stage.lua       -- next stage, cards, retry
+│   │   ├── Stage.lua       -- next stage, cards, retry
+│   │   ├── CardWatcher.lua -- reads offered cards from the server
+│   │   └── Chest.lua       -- auto collect chest
 │   └── webhook/
 │       ├── init.lua        -- result watchers + send logic
 │       ├── Config.lua      -- default values
