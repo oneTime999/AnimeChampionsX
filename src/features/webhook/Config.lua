@@ -18,12 +18,13 @@ return {
 		Wins = "<:vitoria:1576004186875760752>",
 		Losses = "<:derrota:1576004141174620282>",
 		Player = "<:user:1576071379449544904>",
-		Rewards = "🎁",
+		Rewards = "<:presente:1576003993384124528>",
 		Reward = "▫️",
 		Test = "✅",
 	},
 
 	RewardIcons = {
+		medal = "<:moedaraid1:1576004052079214682>",
 		gem = "<:dima:1576004271147720774>",
 		gold = "<:moeda:1576003972140105769>",
 	},
