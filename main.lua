@@ -23,6 +23,7 @@ local App = Import("src/core/App")
 App:Init(Import)
 
 App:Register("antiafk", Import("src/features/antiafk/init"))
+App:Register("rejoin", Import("src/features/rejoin/init"))
 App:Register("raids", Import("src/features/raids/init"))
 App:Register("webhook", Import("src/features/webhook/init"))
 

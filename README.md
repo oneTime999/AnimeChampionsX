@@ -26,6 +26,8 @@ src/
 ├── features/
 │   ├── antiafk/
 │   │   └── init.lua        -- always-on anti AFK (PC + mobile)
+│   ├── rejoin/
+│   │   └── init.lua        -- auto rejoin on kick / disconnect
 │   ├── raids/
 │   │   ├── init.lua        -- Start / Stop / Status
 │   │   ├── Config.lua      -- default values
