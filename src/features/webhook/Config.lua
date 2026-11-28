@@ -11,12 +11,12 @@ return {
 	MinInterval = 6,
 
 	Emojis = {
-		Victory = "🏆",
-		Defeat = "💀",
-		Arrow = "↪️",
-		Duration = "⏱️",
-		Wins = "🏆",
-		Losses = "💀",
+		Victory = "<:trofeu:1576003939609084027>",
+		Defeat = "<:derrota:1576004141174620282>",
+		Arrow = "<:seta:1576003705722114128>",
+		Duration = "<:relogio:1576004209059303444>",
+		Wins = "<:vitoria:1576004186875760752>",
+		Losses = "<:derrota:1576004141174620282>",
 		Player = "👤",
 		Rewards = "🎁",
 		Reward = "▫️",
