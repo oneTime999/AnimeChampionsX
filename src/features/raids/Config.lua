@@ -11,6 +11,20 @@ return {
 	RepositionDistance = 12,
 	PositionOffset = Vector3.new(0, 1.5, 3),
 
-	CardSelections = { "killer_instinct" },
-	AvailableCards = { "killer_instinct" },
+	CardPriority = {
+		"second_wind",
+		"giant_slayer",
+		"overload",
+		"quickcast",
+		"elemental_fury",
+		"killer_instinct",
+		"showdown",
+		"shackles",
+		"grievous_wounds",
+		"mend",
+		"antidote",
+		"steady_footing",
+		"double_dose",
+		"no_respite",
+	},
 }

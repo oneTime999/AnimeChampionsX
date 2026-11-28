@@ -7,9 +7,9 @@ function Stage.ReadyNext()
 	Remotes.Fire("Raid_ReadyNextStage")
 end
 
-function Stage.VoteCards(cards)
-	for _, cardId in ipairs(cards) do
-		Remotes.Fire("Raid_VoteCard", cardId)
+function Stage.VoteCards(priority)
+	for i = #priority, 1, -1 do
+		Remotes.Fire("Raid_VoteCard", priority[i])
 	end
 end
 
@@ -25,7 +25,7 @@ function Stage.Run(raids)
 			continue
 		end
 		if cfg.AutoStage then Stage.ReadyNext() end
-		if cfg.AutoCard then Stage.VoteCards(cfg.CardSelections) end
+		if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
 		if cfg.AutoRetry then Stage.VoteRetry() end
 		task.wait(cfg.StageCycleInterval)
 	end
