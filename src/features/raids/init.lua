@@ -13,8 +13,14 @@ local Raids = {
 
 function Raids:Init(app)
 	self.App = app
-	Resolver.Init()
+	if self:IsValidPlace() then
+		Resolver.Init()
+	end
 	self:Start()
+end
+
+function Raids:IsValidPlace()
+	return game.PlaceId == self.Config.PlaceId
 end
 
 function Raids:IsRunning()

@@ -20,6 +20,10 @@ end
 function Stage.Run(raids)
 	local cfg = raids.Config
 	while raids:IsRunning() do
+		if not raids:IsValidPlace() then
+			task.wait(1)
+			continue
+		end
 		if cfg.AutoStage then Stage.ReadyNext() end
 		if cfg.AutoCard then Stage.VoteCards(cfg.CardSelections) end
 		if cfg.AutoRetry then Stage.VoteRetry() end

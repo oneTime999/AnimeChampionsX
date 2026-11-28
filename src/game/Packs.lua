@@ -2,16 +2,28 @@ local Import = ...
 local Services = Import("src/core/Services")
 local Character = Import("src/core/Character")
 
-local PacksModule = require(Services.ReplicatedStorage.Shared.combat.Packs)
+local PacksModule
+
+local function getModule()
+	if not PacksModule then
+		local ok, mod = pcall(function()
+			return require(Services.ReplicatedStorage.Shared.combat.Packs)
+		end)
+		if ok and type(mod) == "table" then
+			PacksModule = mod
+		end
+	end
+	return PacksModule or {}
+end
 
 local Packs = {}
 
 function Packs.IsActive(packId)
-	local okLive, isLive = pcall(PacksModule.isLivePack, packId)
+	local okLive, isLive = pcall(getModule().isLivePack, packId)
 	if not okLive or not isLive then
 		return false
 	end
-	local okMem, hasMember = pcall(PacksModule.hasActiveMember, packId)
+	local okMem, hasMember = pcall(getModule().hasActiveMember, packId)
 	if okMem and hasMember == false then
 		return false
 	end
@@ -19,7 +31,7 @@ function Packs.IsActive(packId)
 end
 
 function Packs.GetCentroid(packId)
-	local ok, pos = pcall(PacksModule.activeCentroid, packId)
+	local ok, pos = pcall(getModule().activeCentroid, packId)
 	if ok and typeof(pos) == "Vector3" then
 		return pos
 	end
@@ -27,7 +39,7 @@ function Packs.GetCentroid(packId)
 end
 
 function Packs.GetSummaries()
-	local ok, summaries = pcall(PacksModule.activeSummaries)
+	local ok, summaries = pcall(getModule().activeSummaries)
 	if ok and type(summaries) == "table" then
 		return summaries
 	end

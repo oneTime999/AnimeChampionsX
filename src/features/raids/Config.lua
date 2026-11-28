@@ -1,4 +1,6 @@
 return {
+	PlaceId = 79755351995296,
+
 	AutoFarm = false,
 	AutoStage = false,
 	AutoCard = false,
