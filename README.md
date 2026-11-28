@@ -32,6 +32,9 @@ src/
 │   ├── farm/
 │   │   ├── init.lua        -- auto farm nearest / selected (outside raids)
 │   │   └── Config.lua      -- default values
+│   ├── summon/
+│   │   ├── init.lua        -- auto summon 10x from a banner
+│   │   └── Config.lua      -- banners and defaults
 │   ├── antiafk/
 │   │   └── init.lua        -- always-on anti AFK (PC + mobile)
 │   ├── rejoin/
@@ -53,6 +56,7 @@ src/
     ├── Window.lua          -- Fluent window + tab list
     └── tabs/
         ├── Main.lua
+        ├── Summon.lua
         ├── Raids.lua
         ├── Webhook.lua
         └── Settings.lua

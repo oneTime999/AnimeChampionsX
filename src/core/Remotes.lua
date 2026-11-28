@@ -34,4 +34,13 @@ function Remotes.Fire(name, ...)
 	return pcall(remote.FireServer, remote, table.unpack(args, 1, args.n))
 end
 
+function Remotes.Invoke(name, ...)
+	local remote = Remotes.Get(name)
+	if not remote or not remote:IsA("RemoteFunction") then
+		return false
+	end
+	local args = table.pack(...)
+	return pcall(remote.InvokeServer, remote, table.unpack(args, 1, args.n))
+end
+
 return Remotes
