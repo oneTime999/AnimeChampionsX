@@ -8,6 +8,12 @@ return {
 	Username = "Slow Hub",
 	SendOnVictory = true,
 	SendOnDefeat = true,
+	StatusEnabled = true,
+	StatusInterval = 600,
+	StatusResources = {
+		{ Key = "gold", Label = "Gold" },
+		{ Key = "gems", Label = "Gems" },
+	},
 	SendDelay = 1,
 	RewardsWait = 3,
 	FallbackTimeout = 120,

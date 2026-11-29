@@ -124,6 +124,49 @@ function Embed.Match(cfg, match, rewards, session, resources)
 	}
 end
 
+local function formatUptime(seconds)
+	local total = math.max(0, math.floor(seconds))
+	local hours = math.floor(total / 3600)
+	local minutes = math.floor(total % 3600 / 60)
+	local secs = total % 60
+	if hours > 0 then
+		return string.format("%dh %02dm %02ds", hours, minutes, secs)
+	end
+	return string.format("%dm %02ds", minutes, secs)
+end
+
+function Embed.Status(cfg, resources, uptime)
+	local e = cfg.Emojis
+	local lines = {}
+	for _, resource in ipairs(resources) do
+		local text = string.format("%s **%s** %s", rewardIcon(cfg, resource.Label), resource.Label, formatAmount(resource.Amount))
+		if resource.Gained and resource.Gained ~= 0 then
+			text = text .. string.format(" (%s%s)", resource.Gained > 0 and "+" or "-", formatAmount(math.abs(resource.Gained)))
+		end
+		table.insert(lines, line(e, text))
+	end
+	if #lines == 0 then
+		lines[1] = line(e, "Inventory not loaded")
+	end
+
+	return {
+		username = cfg.Username,
+		flags = COMPONENTS_V2,
+		components = {
+			container(COLOR_INFO, {
+				text("## " .. e.Duration .. " Status Update"),
+				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
+				separator(),
+				text("-# Session\n" .. line(e, string.format("**Time in server** %s %s", e.Duration, formatUptime(uptime)))),
+				separator(),
+				text("-# Resources\n" .. table.concat(lines, "\n")),
+				separator(),
+				text(footer()),
+			}),
+		},
+	}
+end
+
 function Embed.Test(cfg)
 	return {
 		username = cfg.Username,

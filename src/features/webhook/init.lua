@@ -55,6 +55,51 @@ function Webhook:ReadResources()
 	return resources, status
 end
 
+function Webhook:SendStatus()
+	local cfg = self.Config
+	if not cfg.Enabled or cfg.Url == "" or not Http.IsSupported() then
+		return false
+	end
+	local resources = {}
+	local ok, items = pcall(Inventory.GetItems)
+	if ok then
+		self._baseline = self._baseline or {}
+		for _, entry in ipairs(cfg.StatusResources) do
+			local amount = Inventory.Find(items, entry.Key)
+			if amount then
+				if not self._baseline[entry.Key] then
+					self._baseline[entry.Key] = amount
+				end
+				table.insert(resources, { Label = entry.Label, Amount = amount, Gained = amount - self._baseline[entry.Key] })
+			end
+		end
+	end
+	return self:Post(Embed.Status(cfg, resources, Services.Workspace.DistributedGameTime))
+end
+
+function Webhook:_statusLoop()
+	local cfg = self.Config
+	local nextSend = os.clock() + 30
+	while self.App.Running do
+		if os.clock() >= nextSend then
+			nextSend = os.clock() + cfg.StatusInterval
+			if cfg.StatusEnabled then
+				pcall(self.SendStatus, self)
+			end
+		end
+		if not self._baseline then
+			local ok, items = pcall(Inventory.GetItems)
+			if ok and next(items) then
+				self._baseline = {}
+				for _, entry in ipairs(cfg.StatusResources) do
+					self._baseline[entry.Key] = Inventory.Find(items, entry.Key)
+				end
+			end
+		end
+		task.wait(1)
+	end
+end
+
 function Webhook:SendTest()
 	return self:Post(Embed.Test(self.Config))
 end
@@ -245,6 +290,7 @@ end
 
 function Webhook:Init(app)
 	self.App = app
+	task.spawn(self._statusLoop, self)
 	if not self:IsValidPlace() then
 		return
 	end

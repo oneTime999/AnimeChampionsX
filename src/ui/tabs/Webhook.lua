@@ -26,6 +26,20 @@ function WebhookTab:Build(win, app, Fluent)
 	filters:AddToggle("Webhook_OnDefeat", { Title = "Defeat", Default = cfg.SendOnDefeat })
 		:OnChanged(function(v) cfg.SendOnDefeat = v end)
 
+	local status = tab:AddSection("Status Updates")
+	status:AddToggle("Webhook_Status", {
+		Title = "Send status every 10 min",
+		Description = "Gold, Gems and time in server (works anywhere)",
+		Default = cfg.StatusEnabled,
+	}):OnChanged(function(v) cfg.StatusEnabled = v end)
+	status:AddButton({
+		Title = "Send status now",
+		Callback = function()
+			local sent = webhook:SendStatus()
+			Fluent:Notify({ Title = "Webhook", Content = sent and "Status sent" or "Could not send (check URL / Enable Webhook)", Duration = 5 })
+		end,
+	})
+
 	local test = tab:AddSection("Test")
 	local statusText = {
 		no_inventory = "Inventory UI not found",
