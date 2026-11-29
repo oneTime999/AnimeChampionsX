@@ -14,8 +14,12 @@ end
 
 function Remotes.Get(name)
 	local cached = cache[name]
-	if cached then
+	if cached and cached.Parent then
 		return cached
+	end
+	cache[name] = nil
+	if network and not network.Parent then
+		network = nil
 	end
 	local folder = getNetwork()
 	local remote = folder and folder:FindFirstChild(name)

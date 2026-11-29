@@ -4,6 +4,9 @@ local CardWatcher = Import("src/features/raids/CardWatcher")
 
 local Stage = {}
 
+local FALLBACK_VOTE_INTERVAL = 3
+local lastFallbackVote = -math.huge
+
 function Stage.ReadyNext()
 	Remotes.Fire("Raid_ReadyNextStage")
 end
@@ -14,6 +17,10 @@ function Stage.VoteCards(priority)
 		Remotes.Fire("Raid_VoteCard", pick)
 		return
 	end
+	if os.clock() - lastFallbackVote < FALLBACK_VOTE_INTERVAL then
+		return
+	end
+	lastFallbackVote = os.clock()
 	for i = #priority, 1, -1 do
 		Remotes.Fire("Raid_VoteCard", priority[i])
 	end

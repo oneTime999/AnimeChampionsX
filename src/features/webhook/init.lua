@@ -108,6 +108,7 @@ function Webhook:_statusLoop()
 		writeLastSent(lastSent)
 	end
 
+	local lastBaselineTry = -math.huge
 	while self.App.Running do
 		local now = os.time()
 		if now - lastSent >= cfg.StatusInterval then
@@ -117,7 +118,8 @@ function Webhook:_statusLoop()
 				pcall(self.SendStatus, self)
 			end
 		end
-		if not self._baseline then
+		if not self._baseline and os.clock() - lastBaselineTry >= 30 then
+			lastBaselineTry = os.clock()
 			local ok, items = pcall(Inventory.GetItems)
 			if ok and next(items) then
 				self._baseline = {}

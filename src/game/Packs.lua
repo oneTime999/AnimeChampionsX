@@ -24,6 +24,20 @@ local NEARBY_RADIUS = 20
 local ATTRIBUTE_KEYS = { "DisplayName", "EnemyName", "EnemyId", "MobName", "Name", "Id" }
 
 local nameCache = {}
+local lastPrune = os.clock()
+
+local function pruneNames()
+	local now = os.clock()
+	if now - lastPrune < NAME_TTL then
+		return
+	end
+	lastPrune = now
+	for id, entry in pairs(nameCache) do
+		if now - entry.At >= NAME_TTL then
+			nameCache[id] = nil
+		end
+	end
+end
 
 function Packs.IsActive(packId)
 	local okLive, isLive = pcall(getModule().isLivePack, packId)
@@ -116,6 +130,7 @@ local function nameNear(position)
 end
 
 function Packs.GetName(packId, data)
+	pruneNames()
 	local cached = nameCache[packId]
 	if cached and os.clock() - cached.At < NAME_TTL then
 		return cached.Name or nil
