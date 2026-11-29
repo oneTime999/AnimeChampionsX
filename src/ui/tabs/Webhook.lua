@@ -8,7 +8,7 @@ function WebhookTab:Build(win, app, Fluent)
 	local tab = win:AddTab({ Title = "Webhook", Icon = "bell" })
 
 	local main = tab:AddSection("Discord")
-	main:AddToggle("Webhook_Enabled", { Title = "Enable Webhook", Description = "Sends a message when a raid ends", Default = cfg.Enabled })
+	main:AddToggle("Webhook_Enabled", { Title = "Enable Webhook", Description = "Master switch for raid results and status updates", Default = cfg.Enabled })
 		:OnChanged(function(v) cfg.Enabled = v end)
 
 	main:AddInput("Webhook_Url", {
