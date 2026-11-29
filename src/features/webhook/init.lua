@@ -77,12 +77,42 @@ function Webhook:SendStatus()
 	return self:Post(Embed.Status(cfg, resources, Services.Workspace.DistributedGameTime))
 end
 
+local STATUS_FILE = "Slow Hub/status_last_sent.txt"
+
+local function readLastSent()
+	if type(readfile) ~= "function" or type(isfile) ~= "function" then
+		return nil
+	end
+	local ok, value = pcall(function()
+		return isfile(STATUS_FILE) and tonumber(readfile(STATUS_FILE)) or nil
+	end)
+	return ok and value or nil
+end
+
+local function writeLastSent(value)
+	if type(writefile) ~= "function" then
+		return
+	end
+	pcall(function()
+		if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("Slow Hub") then
+			makefolder("Slow Hub")
+		end
+		writefile(STATUS_FILE, tostring(value))
+	end)
+end
+
 function Webhook:_statusLoop()
 	local cfg = self.Config
-	local nextSend = os.clock() + 30
+	local lastSent = readLastSent() or os.time()
+	if not readLastSent() then
+		writeLastSent(lastSent)
+	end
+
 	while self.App.Running do
-		if os.clock() >= nextSend then
-			nextSend = os.clock() + cfg.StatusInterval
+		local now = os.time()
+		if now - lastSent >= cfg.StatusInterval then
+			lastSent = now
+			writeLastSent(now)
 			if cfg.StatusEnabled then
 				pcall(self.SendStatus, self)
 			end
