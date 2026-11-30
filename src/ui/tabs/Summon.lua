@@ -14,7 +14,7 @@ function SummonTab:Build(win, app, Fluent)
 		labelById[banner.Id] = banner.Label
 	end
 
-	local tab = win:AddTab({ Title = "Summon", Icon = "sparkles" })
+	local tab = win:AddTab({ Title = "Summon", Icon = "dices" })
 	local section = tab:AddSection("Auto Summon")
 
 	section:AddDropdown("Summon_Banner", {
