@@ -6,9 +6,9 @@ function RaidsTab:Build(win, app, Fluent)
 	local tab = win:AddTab({ Title = "Raids", Icon = "swords" })
 
 	local farm = tab:AddSection("Farm")
-	farm:AddToggle("Raids_AutoFarm", { Title = "Auto Farm", Description = "Teleports to and attacks the nearest pack", Default = cfg.AutoFarm })
+	farm:AddToggle("Raids_AutoFarm", { Title = "Auto Farm", Default = cfg.AutoFarm })
 		:OnChanged(function(v) cfg.AutoFarm = v end)
-	farm:AddToggle("Raids_AutoChest", { Title = "Auto Collect Chest", Description = "Teleports to the chest, opens it and closes the rewards screen", Default = cfg.AutoChest })
+	farm:AddToggle("Raids_AutoChest", { Title = "Auto Collect Chest", Default = cfg.AutoChest })
 		:OnChanged(function(v) cfg.AutoChest = v end)
 
 	local stage = tab:AddSection("Stages")
@@ -42,7 +42,6 @@ function RaidsTab:Build(win, app, Fluent)
 
 	local order = cards:AddPriorityList("Raids_CardOrder", {
 		Title = "Card priority",
-		Description = "Use the arrows to reorder. Top = highest priority",
 		Default = defaultOrder,
 	})
 	order:OnChanged(function(list)

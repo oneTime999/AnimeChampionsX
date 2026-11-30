@@ -8,7 +8,7 @@ function WebhookTab:Build(win, app, Fluent)
 	local tab = win:AddTab({ Title = "Webhook", Icon = "bell" })
 
 	local main = tab:AddSection("Discord")
-	main:AddToggle("Webhook_Enabled", { Title = "Enable Webhook", Description = "Master switch for raid results and status updates", Default = cfg.Enabled })
+	main:AddToggle("Webhook_Enabled", { Title = "Enable Webhook", Default = cfg.Enabled })
 		:OnChanged(function(v) cfg.Enabled = v end)
 
 	main:AddInput("Webhook_Url", {
@@ -29,7 +29,6 @@ function WebhookTab:Build(win, app, Fluent)
 	local status = tab:AddSection("Status Updates")
 	status:AddToggle("Webhook_Status", {
 		Title = "Send status every 10 min",
-		Description = "Gold, Gems and time in server (works anywhere)",
 		Default = cfg.StatusEnabled,
 	}):OnChanged(function(v) cfg.StatusEnabled = v end)
 	status:AddButton({
@@ -49,7 +48,6 @@ function WebhookTab:Build(win, app, Fluent)
 	}
 	test:AddButton({
 		Title = "Check resources",
-		Description = "Reads Gold, Gems, Trait Tokens and Raid Medals now",
 		Callback = function()
 			local resources, status = webhook:ReadResources()
 			local lines = {}

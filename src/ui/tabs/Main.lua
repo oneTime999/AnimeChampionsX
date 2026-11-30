@@ -15,12 +15,10 @@ function MainTab:Build(win, app, Fluent)
 
 	nearestToggle = modes:AddToggle("Main_FarmNearest", {
 		Title = "Auto Farm Nearest",
-		Description = "Farms the closest enemy inside the max distance",
 		Default = false,
 	})
 	selectedToggle = modes:AddToggle("Main_FarmSelected", {
 		Title = "Auto Farm Selected",
-		Description = "Farms the closest enemy from your selected list",
 		Default = false,
 	})
 
@@ -53,7 +51,6 @@ function MainTab:Build(win, app, Fluent)
 
 	local enemyDropdown = enemies:AddDropdown("Main_EnemyPicker", {
 		Title = "Select enemies",
-		Description = "Enemies found near you (saved with your config)",
 		Values = {},
 		Multi = true,
 		Default = {},
@@ -123,7 +120,6 @@ function MainTab:Build(win, app, Fluent)
 
 	enemies:AddButton({
 		Title = "Refresh enemy list",
-		Description = "Scans enemies inside the max distance",
 		Callback = function()
 			local found = refreshNearby()
 			Fluent:Notify({

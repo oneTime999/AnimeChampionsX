@@ -23,15 +23,14 @@ function SettingsTab:Build(win, app, Fluent)
 	local rejoin = app:Get("rejoin")
 	if rejoin then
 		local session = tab:AddSection("Session")
-		session:AddToggle("Rejoin_Enabled", { Title = "Auto Rejoin", Description = "Rejoins automatically when kicked or disconnected", Default = rejoin.Enabled })
+		session:AddToggle("Rejoin_Enabled", { Title = "Auto Rejoin", Default = rejoin.Enabled })
 			:OnChanged(function(v) rejoin.Enabled = v end)
-		session:AddToggle("Rejoin_ReExecute", { Title = "Re-execute on Rejoin", Description = "Loads the script again after rejoining", Default = rejoin.ReExecute })
+		session:AddToggle("Rejoin_ReExecute", { Title = "Re-execute on Rejoin", Default = rejoin.ReExecute })
 			:OnChanged(function(v) rejoin.ReExecute = v end)
 	end
 
 	tab:AddSection("Script"):AddButton({
 		Title = "Unload script",
-		Description = "Stops everything and closes the UI",
 		Callback = function() app:Unload() end,
 	})
 end

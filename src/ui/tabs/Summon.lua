@@ -19,7 +19,6 @@ function SummonTab:Build(win, app, Fluent)
 
 	section:AddDropdown("Summon_Banner", {
 		Title = "Banner",
-		Description = "Map banner to summon from",
 		Values = labels,
 		Default = labelById[cfg.Banner] or labels[1],
 	}):OnChanged(function(label)
@@ -39,7 +38,6 @@ function SummonTab:Build(win, app, Fluent)
 
 	section:AddToggle("Summon_Auto", {
 		Title = "Auto Summon",
-		Description = "Summons the selected amount from the banner every 1s",
 		Default = cfg.AutoSummon,
 	}):OnChanged(function(v)
 		cfg.AutoSummon = v
