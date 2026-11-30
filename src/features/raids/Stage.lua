@@ -12,17 +12,16 @@ function Stage.ReadyNext()
 end
 
 function Stage.VoteCards(priority)
+	if os.clock() - lastFallbackVote >= FALLBACK_VOTE_INTERVAL then
+		lastFallbackVote = os.clock()
+		for i = #priority, 1, -1 do
+			Remotes.Fire("Raid_VoteCard", priority[i])
+		end
+	end
+
 	local pick = CardWatcher.Pick(priority)
 	if pick then
 		Remotes.Fire("Raid_VoteCard", pick)
-		return
-	end
-	if os.clock() - lastFallbackVote < FALLBACK_VOTE_INTERVAL then
-		return
-	end
-	lastFallbackVote = os.clock()
-	for i = #priority, 1, -1 do
-		Remotes.Fire("Raid_VoteCard", priority[i])
 	end
 end
 

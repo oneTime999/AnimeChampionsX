@@ -6,7 +6,7 @@ local CardWatcher = {
 	OfferedAt = 0,
 }
 
-local MAX_AGE = 60
+local MAX_AGE = 20
 local hooked = setmetatable({}, { __mode = "k" })
 
 function CardWatcher.Normalize(id)
