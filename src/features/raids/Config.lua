@@ -37,8 +37,5 @@ return {
 		"finisher",
 		"behind_the_shield",
 		"triage",
-		"shackles",
-		"antidote",
-		"steady_footing",
 	},
 }
