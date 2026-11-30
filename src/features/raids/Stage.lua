@@ -1,6 +1,7 @@
 local Import = ...
 local Remotes = Import("src/core/Remotes")
 local CardWatcher = Import("src/features/raids/CardWatcher")
+local CardScreen = Import("src/features/raids/CardScreen")
 
 local Stage = {}
 
@@ -12,6 +13,14 @@ function Stage.ReadyNext()
 end
 
 function Stage.VoteCards(priority)
+	local screenPick, screenOpen = CardScreen.Pick(priority)
+	if screenOpen then
+		if screenPick then
+			Remotes.Fire("Raid_VoteCard", screenPick)
+		end
+		return true
+	end
+
 	if os.clock() - lastFallbackVote >= FALLBACK_VOTE_INTERVAL then
 		lastFallbackVote = os.clock()
 		for i = #priority, 1, -1 do
@@ -23,6 +32,7 @@ function Stage.VoteCards(priority)
 	if pick then
 		Remotes.Fire("Raid_VoteCard", pick)
 	end
+	return false
 end
 
 function Stage.VoteRetry()
@@ -34,8 +44,8 @@ function Stage.Run(raids)
 	while raids:IsRunning() do
 		if raids:IsValidPlace() then
 			if cfg.AutoStage then Stage.ReadyNext() end
-			if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
-			task.wait(cfg.StageCycleInterval)
+			local cardsOpen = cfg.AutoCard and Stage.VoteCards(cfg.CardPriority)
+			task.wait(cardsOpen and 0.5 or cfg.StageCycleInterval)
 		else
 			task.wait(1)
 		end

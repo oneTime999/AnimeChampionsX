@@ -58,6 +58,9 @@ function RaidsTab:Build(win, app, Fluent)
 		if id == "" then
 			return
 		end
+		pcall(function()
+			app.Import("src/features/raids/CardScreen").Register(id)
+		end)
 		local list = table.clone(order.Value)
 		table.insert(list, id)
 		order:SetValue(withDefaults(list))
