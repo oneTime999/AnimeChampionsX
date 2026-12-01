@@ -140,6 +140,7 @@ function Webhook:Arm()
 	self.Armed = true
 	self._newMatchSeen = false
 	self._rearmAt = math.huge
+	Rewards.Clear()
 	Tracker.ResetMatch(self.State)
 	if self._newMatchAt > self._endedAt then
 		self.State.StartClock = self._newMatchAt
@@ -182,7 +183,6 @@ function Webhook:OnMatchEnd(hint, strong)
 
 	self.Phase = "ending"
 	self._replayQueued = false
-	Rewards.Clear()
 	self._strongHint = strong and hint or nil
 	self._weakHint = not strong and hint or nil
 
