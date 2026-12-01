@@ -139,7 +139,7 @@ function MainTab:Build(win, app, Fluent)
 
 	task.spawn(function()
 		while app.Running do
-			if #nearby == 0 then
+			if #nearby == 0 and farm:IsValidPlace() then
 				refreshNearby()
 			end
 			task.wait(5)

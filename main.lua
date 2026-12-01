@@ -1,4 +1,5 @@
 local env = getgenv and getgenv() or _G
+
 local existing = env.SlowHub
 if type(existing) == "table" and existing.Running ~= false then
 	if existing.Fluent then
@@ -10,54 +11,32 @@ if type(existing) == "table" and existing.Running ~= false then
 end
 env.SlowHub = { Running = true, Loading = true }
 
-local BASE_URL = "https://raw.githubusercontent.com/oneTime999/AnimeChampionsX/main/"
-local cache = {}
+local BUNDLE_URL = "https://raw.githubusercontent.com/oneTime999/AnimeChampionsX/main/dist/SlowHub.lua"
 
-local function Import(path)
-	if cache[path] ~= nil then
-		return cache[path] or nil
+local source
+for attempt = 1, 4 do
+	local ok, result = pcall(game.HttpGet, game, BUNDLE_URL)
+	if ok and type(result) == "string" and #result > 0 then
+		source = result
+		break
 	end
-	local ok, source
-	for attempt = 1, 3 do
-		ok, source = pcall(game.HttpGet, game, BASE_URL .. path .. ".lua")
-		if ok and type(source) == "string" and source ~= "" then
-			break
-		end
-		ok = false
-		task.wait(attempt)
-	end
-	local chunk = ok and loadstring(source, "=" .. path)
-	if not chunk then
-		cache[path] = false
-		return nil
-	end
-	local success, result = pcall(chunk, Import)
-	if not success then
-		cache[path] = false
-		return nil
-	end
-	cache[path] = result == nil and true or result
-	return cache[path]
+	task.wait(attempt)
 end
 
-local App = Import("src/core/App")
-if type(App) ~= "table" then
+local chunk = source and loadstring(source, "=SlowHub")
+if not chunk then
 	env.SlowHub = nil
 	return nil
 end
-env.SlowHub = App
-App:Init(Import)
 
-App:Register("antiafk", Import("src/features/antiafk/init"))
-App:Register("rejoin", Import("src/features/rejoin/init"))
-App:Register("farm", Import("src/features/farm/init"))
-App:Register("summon", Import("src/features/summon/init"))
-App:Register("raids", Import("src/features/raids/init"))
-App:Register("webhook", Import("src/features/webhook/init"))
-
-local Window = Import("src/ui/Window")
-if Window then
-	pcall(Window.Build, Window, App)
+local ok, app = pcall(chunk, env)
+if not ok then
+	local current = env.SlowHub
+	if type(current) == "table" and type(current.Unload) == "function" then
+		pcall(current.Unload, current)
+	end
+	env.SlowHub = nil
+	return nil
 end
 
-return App
+return app

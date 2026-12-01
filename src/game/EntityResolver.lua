@@ -80,8 +80,13 @@ local function scanClientModules()
 	if not client then
 		return
 	end
+	local scanned = 0
 	for _, desc in ipairs(client:GetDescendants()) do
 		if desc:IsA("ModuleScript") then
+			scanned += 1
+			if scanned % 15 == 0 then
+				task.wait()
+			end
 			local ok, mod = pcall(require, desc)
 			if ok then
 				if type(mod) == "function" then

@@ -11,7 +11,10 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/AnimeChamp
 ## Structure
 
 ```
-main.lua                    -- loader: imports modules from GitHub raw
+main.lua                    -- loader: downloads dist/SlowHub.lua (one request)
+dist/SlowHub.lua            -- generated bundle of every module in src/
+tools/build.py              -- rebuilds the bundle
+src/boot.lua                -- registers features and builds the UI
 src/
 ├── core/
 │   ├── App.lua             -- feature registry, lifecycle, Unload
@@ -69,3 +72,13 @@ src/
 3. Create `src/ui/tabs/<Name>.lua` with `Build(win, app, Fluent)` and add its path to `TABS` in `src/ui/Window.lua`.
 
 Every module receives `Import` through `...`.
+
+## Development
+
+Edit files in `src/`, then rebuild the bundle before pushing:
+
+```
+python3 tools/build.py
+```
+
+The loader only downloads `dist/SlowHub.lua`, so changes in `src/` are not live until the bundle is rebuilt.

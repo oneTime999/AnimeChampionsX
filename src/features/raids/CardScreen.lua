@@ -24,7 +24,7 @@ local NAMES = {
 }
 
 local EXCLUDED_GUIS = { HUD = true, ResourcesGet = true, Inventory = true }
-local FULL_SCAN_INTERVAL = 2
+local FULL_SCAN_INTERVAL = 3
 
 local lookup = {}
 local cachedGui = nil
@@ -66,7 +66,8 @@ end
 local function scan(root, playerGui, found)
 	for _, desc in ipairs(root:GetDescendants()) do
 		if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-			local id = lookup[key(desc.Text)]
+			local text = desc.Text
+			local id = #text >= 4 and #text <= 32 and lookup[key(text)]
 			if id and not found[id] and isShown(desc, playerGui) then
 				found[id] = true
 			end
@@ -75,7 +76,7 @@ local function scan(root, playerGui, found)
 end
 
 -- Returns a set of offered card ids currently visible on screen, or nil
-function CardScreen.GetOffered()
+function CardScreen.GetOffered(allowFullScan)
 	local playerGui = Services.LocalPlayer:FindFirstChild("PlayerGui")
 	if not playerGui then
 		return nil
@@ -89,14 +90,14 @@ function CardScreen.GetOffered()
 		end
 	end
 
-	if os.clock() - lastFullScan < FULL_SCAN_INTERVAL then
+	if not allowFullScan or os.clock() - lastFullScan < FULL_SCAN_INTERVAL then
 		return nil
 	end
 	lastFullScan = os.clock()
 
 	for _, gui in ipairs(playerGui:GetChildren()) do
 		if gui:IsA("ScreenGui") and gui.Enabled and not EXCLUDED_GUIS[gui.Name] then
-					local localFound = {}
+			local localFound = {}
 			scan(gui, playerGui, localFound)
 			local count = 0
 			for _ in pairs(localFound) do
@@ -111,8 +112,8 @@ function CardScreen.GetOffered()
 	return nil
 end
 
-function CardScreen.Pick(priority)
-	local offered = CardScreen.GetOffered()
+function CardScreen.Pick(priority, allowFullScan)
+	local offered = CardScreen.GetOffered(allowFullScan)
 	if not offered then
 		return nil, false
 	end

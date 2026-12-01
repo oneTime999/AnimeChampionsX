@@ -2,6 +2,7 @@ local Import = ...
 local Remotes = Import("src/core/Remotes")
 local CardWatcher = Import("src/features/raids/CardWatcher")
 local CardScreen = Import("src/features/raids/CardScreen")
+local Packs = Import("src/game/Packs")
 
 local Stage = {}
 
@@ -13,7 +14,8 @@ function Stage.ReadyNext()
 end
 
 function Stage.VoteCards(priority)
-	local screenPick, screenOpen = CardScreen.Pick(priority)
+	local idle = Packs.FindNearestEnemy() == nil
+	local screenPick, screenOpen = CardScreen.Pick(priority, idle)
 	if screenOpen then
 		if screenPick then
 			Remotes.Fire("Raid_VoteCard", screenPick)
