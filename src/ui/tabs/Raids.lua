@@ -73,9 +73,7 @@ function RaidsTab:Build(win, app, Fluent)
 		end,
 	})
 
-	if Fluent.SaveManager then
-		Fluent.SaveManager:SetIgnoreIndexes({ "Raids_CardAdd" })
-	end
+
 end
 
 return RaidsTab

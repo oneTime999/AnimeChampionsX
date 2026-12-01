@@ -1,5 +1,6 @@
 local Import = ...
 local Info = Import("src/core/Info")
+local Store = Import("src/core/Store")
 
 local FLUENT_URL = "https://raw.githubusercontent.com/oneTime999/PcdFnlBossUI/main/main.lua"
 
@@ -56,9 +57,9 @@ function Window:Build(app)
 		Duration = 5,
 	})
 
-	if Fluent.SaveManager then
-		pcall(function() Fluent.SaveManager:LoadAutoloadConfig() end)
-	end
+	local options = Fluent.Options or {}
+	Store.Apply(options, Store.Load())
+	Store.Watch(app, options)
 
 	return win
 end

@@ -4,20 +4,12 @@ function SettingsTab:Build(win, app, Fluent)
 	local folder = app.Import("src/core/Info").Name
 	local tab = win:AddTab({ Title = "Settings", Icon = "settings" })
 
-	local SaveManager = Fluent.SaveManager
 	local InterfaceManager = Fluent.InterfaceManager
 
 	if InterfaceManager then
 		InterfaceManager:SetLibrary(Fluent)
 		InterfaceManager:SetFolder(folder)
 		InterfaceManager:BuildInterfaceSection(tab)
-	end
-
-	if SaveManager then
-		SaveManager:SetLibrary(Fluent)
-		SaveManager:IgnoreThemeSettings()
-		SaveManager:SetFolder(folder .. "/configs")
-		SaveManager:BuildConfigSection(tab)
 	end
 
 	local rejoin = app:Get("rejoin")

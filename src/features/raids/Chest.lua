@@ -59,7 +59,7 @@ end
 
 function Chest.Collect(root, prompt, raids)
 	for _ = 1, FIRE_ATTEMPTS do
-		if not raids:IsRunning() or isDone(prompt) then
+		if not raids:IsRunning() or not raids.Config.AutoChest or isDone(prompt) then
 			return
 		end
 
