@@ -13,6 +13,7 @@ local Raids = {
 	ChestPending = false,
 	RetryAllowed = false,
 	DefeatAt = nil,
+	LastRetryVoteAt = -math.huge,
 	MatchState = "fighting",
 	StateSince = 0,
 }

@@ -2,6 +2,7 @@ local Import = ...
 local Remotes = Import("src/core/Remotes")
 local CardScreen = Import("src/features/raids/CardScreen")
 local Packs = Import("src/game/Packs")
+local Log = Import("src/core/Log")
 
 local Stage = {}
 
@@ -65,6 +66,8 @@ function Stage.RunRetry(raids)
 		elseif cfg.AutoRetry and raids:IsValidPlace() and (raids.RetryRequested or os.clock() - lastVote >= cfg.RetryInterval) then
 			raids.RetryRequested = false
 			lastVote = os.clock()
+			raids.LastRetryVoteAt = lastVote
+			Log.Add("Retry vote sent (state %s)", tostring(raids.MatchState))
 			Stage.VoteRetry()
 		end
 		task.wait(0.25)

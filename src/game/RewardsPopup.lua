@@ -1,5 +1,6 @@
 local Import = ...
 local Services = Import("src/core/Services")
+local Log = Import("src/core/Log")
 
 local RewardsPopup = {
 	Generation = 0,
@@ -53,6 +54,7 @@ local function hook(app, resGui)
 	app:Connect(resGui.DescendantAdded, function(desc)
 		if string.find(desc.Name, SLOT_PATTERN) then
 			RewardsPopup.Generation += 1
+			Log.Add("Rewards popup slot added (%s)", desc.Name)
 		end
 	end)
 end

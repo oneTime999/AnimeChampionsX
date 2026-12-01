@@ -7,6 +7,9 @@ if type(App) ~= "table" then
 end
 env.SlowHub = App
 App:Init(Import)
+pcall(function()
+	Import("src/core/Log").Start(App)
+end)
 
 App:Register("antiafk", Import("src/features/antiafk/init"))
 App:Register("rejoin", Import("src/features/rejoin/init"))

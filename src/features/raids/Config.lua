@@ -14,7 +14,7 @@ return {
 	RareChestName = "World1ChestRare",
 	RaidKeyIds = { "raid_key", "raidkey", "raid_keys" },
 	ChestAppearWait = 8,
-	EndFallbackTime = 45,
+	EndFallbackTime = 120,
 	RetryStateTimeout = 90,
 	RetryAfterChestDelay = 10,
 	ChestGoneTimeout = 30,

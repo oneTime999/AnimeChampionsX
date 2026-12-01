@@ -22,6 +22,20 @@ function RaidsTab:Build(win, app, Fluent)
 		end,
 	})
 
+	farm:AddButton({
+		Title = "Copy raid log",
+		Callback = function()
+			local text = app.Import("src/core/Log").Text()
+			local copied = text ~= "" and type(setclipboard) == "function" and pcall(setclipboard, text)
+			Fluent:Notify({
+				Title = "Raid log",
+				Content = copied and "Copied to clipboard" or (text == "" and "Log is empty" or "Clipboard not supported"),
+				SubContent = "Also saved to Slow Hub/raid_log.txt",
+				Duration = 6,
+			})
+		end,
+	})
+
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })
 		:OnChanged(function(v) cfg.AutoStage = v end)

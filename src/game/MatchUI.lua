@@ -1,5 +1,6 @@
 local Import = ...
 local Services = Import("src/core/Services")
+local Log = Import("src/core/Log")
 
 local MatchUI = {}
 
@@ -90,7 +91,8 @@ end
 MatchUI.LastEnd = nil
 local watching = false
 
-local function markEnd(outcome)
+local function markEnd(outcome, source)
+	Log.Add("End signal: %s from %s", tostring(outcome), tostring(source))
 	local last = MatchUI.LastEnd
 	if last and os.clock() - last.At < 3 then
 		last.Outcome = last.Outcome or outcome
@@ -120,7 +122,7 @@ function MatchUI.Watch(app)
 	local remote = network and network:FindFirstChild("MatchResults_OutcomeBanner")
 	if remote and remote:IsA("RemoteEvent") then
 		app:Connect(remote.OnClientEvent, function(data)
-			markEnd(parseOutcome(data))
+			markEnd(parseOutcome(data), "remote")
 		end)
 	end
 
@@ -132,7 +134,7 @@ function MatchUI.Watch(app)
 	if frame then
 		app:Connect(frame:GetPropertyChangedSignal("Visible"), function()
 			if frame.Visible then
-				markEnd(nil)
+				markEnd(nil, "results window")
 			end
 		end)
 	end
@@ -143,7 +145,7 @@ function MatchUI.Watch(app)
 		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
 			local value = fade.GroupTransparency
 			if value < 0.5 and value < previous then
-				markEnd("VICTORY")
+				markEnd("VICTORY", "victory banner")
 			end
 			previous = value
 		end)
@@ -155,7 +157,7 @@ function MatchUI.Watch(app)
 		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
 			local value = fade.GroupTransparency
 			if value < 0.5 and value < previous then
-				markEnd("DEFEAT")
+				markEnd("DEFEAT", "loss banner")
 			end
 			previous = value
 		end)

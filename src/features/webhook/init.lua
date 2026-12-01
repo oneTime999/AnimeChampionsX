@@ -6,6 +6,8 @@ local Tracker = Import("src/features/webhook/Tracker")
 local Embed = Import("src/features/webhook/Embed")
 local Rewards = Import("src/features/webhook/Rewards")
 local Inventory = Import("src/game/Inventory")
+local RewardsPopup = Import("src/game/RewardsPopup")
+local Log = Import("src/core/Log")
 
 local END_READ_DELAY = 0.6
 local REARM_MIN_TIME = 10
@@ -255,6 +257,21 @@ function Webhook:Finalize(pending)
 		task.wait(0.25)
 	end
 
+	-- Match rewards (Gems, Raid Medals...) are only granted after the retry vote,
+	-- so wait for the retry and the rewards popup that follows it
+	if raids and raids.Config.AutoRetry then
+		local retryDeadline = os.clock() + 40
+		while self:IsRunning() and os.clock() < retryDeadline and raids.LastRetryVoteAt < pending.EndedAt and raids.MatchState ~= "fighting" do
+			task.wait(0.25)
+		end
+		local generation = RewardsPopup.Generation
+		local popupDeadline = os.clock() + 8
+		while self:IsRunning() and os.clock() < popupDeadline and RewardsPopup.Generation == generation and raids.MatchState ~= "fighting" do
+			task.wait(0.25)
+		end
+		task.wait(self.Config.SendDelay)
+	end
+
 	local deadline = os.clock() + self.Config.RewardsWait
 	while Rewards.Count() == 0 and os.clock() < deadline and self:IsRunning() do
 		task.wait(0.2)
@@ -262,6 +279,11 @@ function Webhook:Finalize(pending)
 
 	local rewards = Rewards.Get()
 	Rewards.Clear()
+	local names = {}
+	for _, reward in ipairs(rewards) do
+		table.insert(names, tostring(reward.Name) .. " " .. tostring(reward.Count))
+	end
+	Log.Add("Webhook rewards: %s", #names > 0 and table.concat(names, ", ") or "none")
 	self._rearmAt = os.clock() + REARM_FALLBACK
 	self.Phase = "playing"
 
