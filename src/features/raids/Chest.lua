@@ -61,7 +61,8 @@ end
 
 function Chest.Collect(entry, raids)
 	local root, prompt = entry.Root, entry.Prompt
-	for _ = 1, FIRE_ATTEMPTS do
+	local attemptsAllowed = entry.Rare and 1 or FIRE_ATTEMPTS
+	for _ = 1, attemptsAllowed do
 		if not raids:IsRunning() or not wanted(raids.Config, entry) or isDone(prompt) then
 			return isDone(prompt)
 		end
@@ -107,6 +108,17 @@ function Chest.Run(raids)
 	local cfg = raids.Config
 	local attempts = setmetatable({}, { __mode = "k" })
 	local collected = setmetatable({}, { __mode = "k" })
+	local normalCollectedAt = -math.huge
+	local rareTriedAt = -math.huge
+	local RARE_WINDOW = 30
+	local RARE_STANDALONE_COOLDOWN = 120
+
+	local function rareAllowed()
+		if cfg.AutoChest then
+			return normalCollectedAt > rareTriedAt and os.clock() - normalCollectedAt <= RARE_WINDOW
+		end
+		return os.clock() - rareTriedAt >= RARE_STANDALONE_COOLDOWN
+	end
 
 	task.spawn(runDismiss, raids)
 
@@ -114,13 +126,26 @@ function Chest.Run(raids)
 		if (cfg.AutoChest or cfg.AutoBigChest) and raids:IsValidPlace() then
 			for _, entry in ipairs(Chest.FindAll()) do
 				local prompt = entry.Prompt
-				if wanted(cfg, entry) and not collected[prompt] and os.clock() - (attempts[prompt] or -math.huge) > RETRY_COOLDOWN then
+				local eligible = wanted(cfg, entry) and not collected[prompt]
+				if entry.Rare then
+					eligible = eligible and rareAllowed()
+				else
+					eligible = eligible and os.clock() - (attempts[prompt] or -math.huge) > RETRY_COOLDOWN
+				end
+				if eligible then
 					raids.Busy = true
 					local ok, done = pcall(Chest.Collect, entry, raids)
 					raids.Busy = false
 					attempts[prompt] = os.clock()
+					if entry.Rare then
+						rareTriedAt = os.clock()
+					elseif ok and done then
+						normalCollectedAt = os.clock()
+					end
 					if ok and done then
-						collected[prompt] = true
+						if not entry.Rare then
+							collected[prompt] = true
+						end
 						while RewardsPopup.IsOpen() and raids:IsRunning() do
 							task.wait(0.3)
 						end
