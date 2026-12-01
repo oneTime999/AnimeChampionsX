@@ -11,6 +11,17 @@ local CHEST_OFFSET = Vector3.new(0, 3, 0)
 local FIRE_ATTEMPTS = 5
 local RETRY_COOLDOWN = 8
 
+local CHEST_ORDER = { "World1Chest", "World1ChestRare" }
+
+local function promptOf(chest)
+	local root = chest and chest:FindFirstChild("RootPart")
+	local prompt = root and root:FindFirstChildOfClass("ProximityPrompt")
+	if prompt and prompt.Enabled then
+		return root, prompt
+	end
+	return nil
+end
+
 function Chest.Find()
 	local maps = Services.Workspace:FindFirstChild("Maps")
 	local primary = maps and maps:FindFirstChild("primary")
@@ -18,20 +29,26 @@ function Chest.Find()
 		return nil
 	end
 
-	local chest = primary:FindFirstChild("World1Chest")
-	if not chest then
-		for _, child in ipairs(primary:GetChildren()) do
-			if string.find(child.Name, "Chest$") then
-				chest = child
-				break
-			end
+	for _, name in ipairs(CHEST_ORDER) do
+		local root, prompt = promptOf(primary:FindFirstChild(name))
+		if prompt then
+			return root, prompt
 		end
 	end
 
-	local root = chest and chest:FindFirstChild("RootPart")
-	local prompt = root and root:FindFirstChildOfClass("ProximityPrompt")
-	if prompt and prompt.Enabled then
-		return root, prompt
+	local normal, rare = {}, {}
+	for _, child in ipairs(primary:GetChildren()) do
+		if string.find(child.Name, "Chest") then
+			table.insert(string.find(child.Name, "Rare") and rare or normal, child)
+		end
+	end
+	for _, list in ipairs({ normal, rare }) do
+		for _, chest in ipairs(list) do
+			local root, prompt = promptOf(chest)
+			if prompt then
+				return root, prompt
+			end
+		end
 	end
 	return nil
 end
