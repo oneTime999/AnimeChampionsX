@@ -170,7 +170,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.1.3",
+	Version = "2.1.4",
 	Author = "onetime.999",
 }
 end
@@ -782,7 +782,6 @@ function Chest.Collect(chest, raids, attempts)
 		task.wait(0.3)
 
 		Prompts.Fire(prompt, isDone)
-		raids.LastPromptAt = os.clock()
 
 		local deadline = os.clock() + 3
 		while not isDone() and os.clock() < deadline do
@@ -829,6 +828,8 @@ function Chest.Run(raids)
 	local retryTimer = nil
 	local retryLabel = nil
 	local retryEnteredAt = 0
+	local retryTarget = nil
+	local targetGoneAt = nil
 	local enemiesClearedInRetry = false
 	local normalClearedSinceRetry = false
 	local fightStartedAt = os.clock()
@@ -936,13 +937,27 @@ function Chest.Run(raids)
 				retryTimer = timer
 				retryLabel = MatchUI.GetStageLabel()
 				retryEnteredAt = now
+				retryTarget = (run.RareDone and "rare") or (run.NormalCalls > 0 and "normal") or nil
+				targetGoneAt = nil
 				enemiesClearedInRetry = not enemies
 				normalClearedSinceRetry = not normalAvailable
 				setState("retry")
 			end
 
 		elseif state == "retry" then
-			raids.RetryAllowed = now - (raids.LastPromptAt or -math.huge) >= cfg.RetryAfterChestDelay
+			local targetAvailable = (retryTarget == "rare" and rareAvailable) or (retryTarget == "normal" and normalAvailable)
+			if retryTarget and targetAvailable then
+				targetGoneAt = nil
+			elseif retryTarget and not targetGoneAt then
+				targetGoneAt = now
+			end
+			if not retryTarget then
+				raids.RetryAllowed = true
+			elseif targetGoneAt then
+				raids.RetryAllowed = now - targetGoneAt >= cfg.RetryAfterChestDelay
+			else
+				raids.RetryAllowed = now - retryEnteredAt >= cfg.ChestGoneTimeout
+			end
 			if not normalAvailable then
 				normalClearedSinceRetry = true
 			end
@@ -1063,7 +1078,8 @@ return {
 	ChestAppearWait = 8,
 	EndFallbackTime = 45,
 	RetryStateTimeout = 90,
-	RetryAfterChestDelay = 2,
+	RetryAfterChestDelay = 10,
+	ChestGoneTimeout = 30,
 	FightGrace = 20,
 	DefeatRetryWindow = 60,
 	PromptEnableWait = 3,
@@ -1192,7 +1208,6 @@ local Raids = {
 	Busy = false,
 	ChestPending = false,
 	RetryAllowed = false,
-	LastPromptAt = -math.huge,
 	DefeatAt = nil,
 	MatchState = "fighting",
 	StateSince = 0,

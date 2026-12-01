@@ -12,7 +12,6 @@ local Raids = {
 	Busy = false,
 	ChestPending = false,
 	RetryAllowed = false,
-	LastPromptAt = -math.huge,
 	DefeatAt = nil,
 	MatchState = "fighting",
 	StateSince = 0,
