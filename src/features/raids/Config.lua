@@ -15,6 +15,7 @@ return {
 	RaidKeyIds = { "raid_key", "raidkey", "raid_keys" },
 	ChestAppearWait = 8,
 	EndFallbackTime = 45,
+	RetryStateTimeout = 90,
 	PromptEnableWait = 3,
 
 	OrderInterval = 0.6,

@@ -63,6 +63,99 @@ function MatchUI.GetTimerSeconds()
 	return tonumber(minutes) * 60 + tonumber(seconds)
 end
 
+function MatchUI.GetStageLabel()
+	local gui = MatchUI.GetPlayerGui()
+	local current = gui
+	for _, name in ipairs({ "HUD", "StageGameplayHUD", "Content", "Header", "StageLabel" }) do
+		current = current and current:FindFirstChild(name)
+	end
+	if current and current:IsA("TextLabel") and current.Text ~= "" then
+		return current.Text
+	end
+	return nil
+end
+
+function MatchUI.IsDefeatShown()
+	local root = MatchUI.GetResultsRoot()
+	local shown = false
+	if root then
+		pcall(function()
+			shown = root.LossBanner.ClipFrame.FadeGroup.GroupTransparency < 0.85
+		end)
+	end
+	return shown
+end
+
+-- Records the last match end signal: { At = os.clock(), Outcome = "VICTORY" | "DEFEAT" | nil }
+MatchUI.LastEnd = nil
+local watching = false
+
+local function markEnd(outcome)
+	local last = MatchUI.LastEnd
+	if last and os.clock() - last.At < 3 then
+		last.Outcome = last.Outcome or outcome
+		return
+	end
+	MatchUI.LastEnd = { At = os.clock(), Outcome = outcome }
+end
+
+local function parseOutcome(data)
+	local raw = type(data) == "table" and tostring(data.outcome or data.result or data.status or data.victory or "") or tostring(data)
+	raw = string.lower(raw)
+	if raw == "true" or string.find(raw, "win") or string.find(raw, "vic") then
+		return "VICTORY"
+	elseif raw == "false" or string.find(raw, "los") or string.find(raw, "def") or string.find(raw, "fail") then
+		return "DEFEAT"
+	end
+	return nil
+end
+
+function MatchUI.Watch(app)
+	if watching then
+		return
+	end
+	watching = true
+
+	local network = Services.ReplicatedStorage:FindFirstChild("Network")
+	local remote = network and network:FindFirstChild("MatchResults_OutcomeBanner")
+	if remote and remote:IsA("RemoteEvent") then
+		app:Connect(remote.OnClientEvent, function(data)
+			markEnd(parseOutcome(data))
+		end)
+	end
+
+	local gui = Services.LocalPlayer:WaitForChild("PlayerGui")
+	local matchGui = gui:WaitForChild("MatchResults")
+	local root = matchGui:WaitForChild("MatchResultsRoot")
+
+	local frame = root:WaitForChild("MatchResults", 30)
+	if frame then
+		app:Connect(frame:GetPropertyChangedSignal("Visible"), function()
+			if frame.Visible then
+				markEnd(nil)
+			end
+		end)
+	end
+
+	pcall(function()
+		local fade = root:WaitForChild("VictoryBanner", 30).Text.ClipFrame.FadeGroup
+		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
+			if fade.GroupTransparency < 0.5 then
+				markEnd("VICTORY")
+			end
+		end)
+	end)
+
+	pcall(function()
+		local fade = root:WaitForChild("LossBanner", 30).ClipFrame.FadeGroup
+		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
+			if fade.GroupTransparency < 0.5 then
+				markEnd("DEFEAT")
+			end
+		end)
+	end)
+end
+
 function MatchUI.HasEnded()
 	return MatchUI.IsResultsOpen() == true or MatchUI.HasOutcomeBanner()
 end

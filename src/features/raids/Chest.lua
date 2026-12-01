@@ -133,7 +133,13 @@ function Chest.Run(raids)
 	local sawEnemies = false
 	local run = {}
 	local retryTimer = nil
+	local retryLabel = nil
+	local retryEnteredAt = 0
+	local enemiesClearedInRetry = false
 	local normalClearedSinceRetry = false
+	local fightStartedAt = os.clock()
+	local resultsOpenSince = nil
+	local outcome = nil
 
 	local function isRunning()
 		return raids:IsRunning()
@@ -161,6 +167,9 @@ function Chest.Run(raids)
 	end
 
 	pcall(RewardsPopup.Init, raids.App)
+	task.spawn(function()
+		pcall(MatchUI.Watch, raids.App)
+	end)
 	task.spawn(runDismiss, raids)
 	setState("fighting")
 
@@ -186,14 +195,29 @@ function Chest.Run(raids)
 				noEnemySince = noEnemySince or now
 			end
 
+			if MatchUI.IsResultsOpen() == true then
+				resultsOpenSince = resultsOpenSince or now
+			else
+				resultsOpenSince = nil
+			end
+
+			local lastEnd = MatchUI.LastEnd
+			local signaled = lastEnd ~= nil and lastEnd.At > fightStartedAt + 1
 			local timedOut = sawEnemies and noEnemySince ~= nil and now - noEnemySince >= cfg.EndFallbackTime
-			local resultsShown = MatchUI.HasOutcomeBanner() or (not enemies and MatchUI.IsResultsOpen() == true)
-			if normalAvailable or resultsShown or timedOut then
+			local resultsShown = MatchUI.HasOutcomeBanner() or (resultsOpenSince ~= nil and now - resultsOpenSince >= 1)
+			local timeUp = timer == 0 and sawEnemies
+
+			if normalAvailable or signaled or resultsShown or timedOut or timeUp then
+				outcome = (signaled and lastEnd.Outcome) or (MatchUI.IsDefeatShown() and "DEFEAT") or nil
 				startEnding()
 			end
 
 		elseif state == "ending" then
-			local needNormal = cfg.AutoChest and not run.NormalDone
+			if not outcome and MatchUI.IsDefeatShown() then
+				outcome = "DEFEAT"
+			end
+			local defeated = outcome == "DEFEAT"
+			local needNormal = cfg.AutoChest and not run.NormalDone and not defeated
 
 			if needNormal and normal and (normalAvailable or run.NormalCalls == 0) then
 				run.NormalCalls += 1
@@ -203,13 +227,16 @@ function Chest.Run(raids)
 				end
 			elseif needNormal and now - endAt < cfg.ChestAppearWait then
 				-- waiting for the normal chest to spawn
-			elseif cfg.AutoBigChest and not run.RareDone and rareAvailable and hasRaidKey(cfg) then
+			elseif not defeated and cfg.AutoBigChest and not run.RareDone and rareAvailable and hasRaidKey(cfg) then
 				run.RareDone = true
 				collect(rare, 1)
 			else
 				sawEnemies = false
 				noEnemySince = nil
 				retryTimer = timer
+				retryLabel = MatchUI.GetStageLabel()
+				retryEnteredAt = now
+				enemiesClearedInRetry = not enemies
 				normalClearedSinceRetry = not normalAvailable
 				setState("retry")
 			end
@@ -218,10 +245,21 @@ function Chest.Run(raids)
 			if not normalAvailable then
 				normalClearedSinceRetry = true
 			end
+			if not enemies then
+				enemiesClearedInRetry = true
+			end
 
+			local label = MatchUI.GetStageLabel()
 			local timerReset = timer ~= nil and retryTimer ~= nil and timer > retryTimer + 5
-			if (enemies and not normalAvailable) or timerReset then
+			local labelChanged = label ~= nil and retryLabel ~= nil and label ~= retryLabel
+			local enemiesReturned = enemies and enemiesClearedInRetry and not normalAvailable
+			local stuck = now - retryEnteredAt >= cfg.RetryStateTimeout
+
+			if timerReset or labelChanged or enemiesReturned or stuck then
 				sawEnemies = enemies
+				fightStartedAt = now
+				resultsOpenSince = nil
+				outcome = nil
 				setState("fighting")
 			elseif normalAvailable and normalClearedSinceRetry then
 				startEnding()
@@ -229,6 +267,7 @@ function Chest.Run(raids)
 			if timer then
 				retryTimer = math.min(retryTimer or timer, timer)
 			end
+			retryLabel = retryLabel or label
 		end
 
 		task.wait(0.3)
