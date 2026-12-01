@@ -10,6 +10,8 @@ function RaidsTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.AutoFarm = v end)
 	farm:AddToggle("Raids_AutoChest", { Title = "Auto Collect Chest", Default = cfg.AutoChest })
 		:OnChanged(function(v) cfg.AutoChest = v end)
+	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
+		:OnChanged(function(v) cfg.AutoBigChest = v end)
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })
