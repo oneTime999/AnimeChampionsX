@@ -56,6 +56,10 @@ function Stage.RunRetry(raids)
 	local lastVote = -math.huge
 	while raids:IsRunning() do
 		local allowed = raids.RetryAllowed and not raids.ChestPending and not raids.Busy
+		if allowed and Packs.FindNearestEnemy() ~= nil then
+			local defeatAt = raids.DefeatAt
+			allowed = defeatAt ~= nil and os.clock() - defeatAt <= cfg.DefeatRetryWindow
+		end
 		if not allowed then
 			lastVote = -math.huge
 		elseif cfg.AutoRetry and raids:IsValidPlace() and (raids.RetryRequested or os.clock() - lastVote >= cfg.RetryInterval) then

@@ -148,6 +148,7 @@ function Chest.Run(raids)
 
 	local function setState(newState)
 		state = newState
+		raids.StateSince = os.clock()
 		raids.MatchState = newState
 		raids.ChestPending = newState == "ending"
 		raids.RetryAllowed = false
@@ -202,13 +203,15 @@ function Chest.Run(raids)
 				resultsOpenSince = nil
 			end
 
+			local inGrace = now - fightStartedAt < cfg.FightGrace
 			local lastEnd = MatchUI.LastEnd
-			local signaled = lastEnd ~= nil and lastEnd.At > fightStartedAt + 1
+			local signaled = not inGrace and lastEnd ~= nil and lastEnd.At > fightStartedAt + cfg.FightGrace
 			local timedOut = sawEnemies and noEnemySince ~= nil and now - noEnemySince >= cfg.EndFallbackTime
-			local resultsShown = MatchUI.HasOutcomeBanner() or (resultsOpenSince ~= nil and now - resultsOpenSince >= 1)
-			local timeUp = timer == 0 and sawEnemies
+			local resultsShown = not inGrace and (MatchUI.HasOutcomeBanner() or (resultsOpenSince ~= nil and now - resultsOpenSince >= 1))
+			local timeUp = not inGrace and timer == 0 and sawEnemies
+			local chestReady = normalAvailable and not enemies
 
-			if normalAvailable or signaled or resultsShown or timedOut or timeUp then
+			if chestReady or signaled or resultsShown or timedOut or timeUp then
 				outcome = (signaled and lastEnd.Outcome) or (MatchUI.IsDefeatShown() and "DEFEAT") or nil
 				startEnding()
 			end
@@ -218,6 +221,9 @@ function Chest.Run(raids)
 				outcome = "DEFEAT"
 			end
 			local defeated = outcome == "DEFEAT"
+			if defeated then
+				raids.DefeatAt = now
+			end
 			local needNormal = cfg.AutoChest and not run.NormalDone and not defeated
 
 			if needNormal and normal and (normalAvailable or run.NormalCalls == 0) then
@@ -262,6 +268,7 @@ function Chest.Run(raids)
 				fightStartedAt = now
 				resultsOpenSince = nil
 				outcome = nil
+				raids.DefeatAt = nil
 				setState("fighting")
 			elseif normalAvailable and normalClearedSinceRetry then
 				startEnding()
@@ -280,8 +287,15 @@ function Chest.Run(raids)
 	raids.Busy = false
 end
 
-function Chest.Describe(cfg)
+function Chest.Describe(cfg, raids)
 	local lines = {}
+	if raids then
+		local enemies = Packs.FindNearestEnemy() ~= nil
+		table.insert(lines, string.format("State: %s (%ds)", tostring(raids.MatchState), math.floor(os.clock() - (raids.StateSince or os.clock()))))
+		table.insert(lines, "Enemies alive: " .. tostring(enemies))
+		table.insert(lines, "Retry allowed: " .. tostring(raids.RetryAllowed))
+		table.insert(lines, "Stage: " .. tostring(MatchUI.GetStageLabel()) .. " | Timer: " .. tostring(MatchUI.GetTimerSeconds()))
+	end
 	for _, name in ipairs({ cfg.NormalChestName, cfg.RareChestName }) do
 		local chest = Chest.Get(name)
 		local state = not chest and "not spawned" or (chest.Prompt.Enabled and "enabled" or "disabled")

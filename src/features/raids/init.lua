@@ -13,6 +13,9 @@ local Raids = {
 	ChestPending = false,
 	RetryAllowed = false,
 	LastPromptAt = -math.huge,
+	DefeatAt = nil,
+	MatchState = "fighting",
+	StateSince = 0,
 }
 
 function Raids:Init(app)

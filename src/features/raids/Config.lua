@@ -17,6 +17,8 @@ return {
 	EndFallbackTime = 45,
 	RetryStateTimeout = 90,
 	RetryAfterChestDelay = 2,
+	FightGrace = 20,
+	DefeatRetryWindow = 60,
 	PromptEnableWait = 3,
 
 	OrderInterval = 0.6,

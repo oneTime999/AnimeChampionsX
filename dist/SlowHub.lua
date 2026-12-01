@@ -170,7 +170,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.1.2",
+	Version = "2.1.3",
 	Author = "onetime.999",
 }
 end
@@ -841,6 +841,7 @@ function Chest.Run(raids)
 
 	local function setState(newState)
 		state = newState
+		raids.StateSince = os.clock()
 		raids.MatchState = newState
 		raids.ChestPending = newState == "ending"
 		raids.RetryAllowed = false
@@ -895,13 +896,15 @@ function Chest.Run(raids)
 				resultsOpenSince = nil
 			end
 
+			local inGrace = now - fightStartedAt < cfg.FightGrace
 			local lastEnd = MatchUI.LastEnd
-			local signaled = lastEnd ~= nil and lastEnd.At > fightStartedAt + 1
+			local signaled = not inGrace and lastEnd ~= nil and lastEnd.At > fightStartedAt + cfg.FightGrace
 			local timedOut = sawEnemies and noEnemySince ~= nil and now - noEnemySince >= cfg.EndFallbackTime
-			local resultsShown = MatchUI.HasOutcomeBanner() or (resultsOpenSince ~= nil and now - resultsOpenSince >= 1)
-			local timeUp = timer == 0 and sawEnemies
+			local resultsShown = not inGrace and (MatchUI.HasOutcomeBanner() or (resultsOpenSince ~= nil and now - resultsOpenSince >= 1))
+			local timeUp = not inGrace and timer == 0 and sawEnemies
+			local chestReady = normalAvailable and not enemies
 
-			if normalAvailable or signaled or resultsShown or timedOut or timeUp then
+			if chestReady or signaled or resultsShown or timedOut or timeUp then
 				outcome = (signaled and lastEnd.Outcome) or (MatchUI.IsDefeatShown() and "DEFEAT") or nil
 				startEnding()
 			end
@@ -911,6 +914,9 @@ function Chest.Run(raids)
 				outcome = "DEFEAT"
 			end
 			local defeated = outcome == "DEFEAT"
+			if defeated then
+				raids.DefeatAt = now
+			end
 			local needNormal = cfg.AutoChest and not run.NormalDone and not defeated
 
 			if needNormal and normal and (normalAvailable or run.NormalCalls == 0) then
@@ -955,6 +961,7 @@ function Chest.Run(raids)
 				fightStartedAt = now
 				resultsOpenSince = nil
 				outcome = nil
+				raids.DefeatAt = nil
 				setState("fighting")
 			elseif normalAvailable and normalClearedSinceRetry then
 				startEnding()
@@ -973,8 +980,15 @@ function Chest.Run(raids)
 	raids.Busy = false
 end
 
-function Chest.Describe(cfg)
+function Chest.Describe(cfg, raids)
 	local lines = {}
+	if raids then
+		local enemies = Packs.FindNearestEnemy() ~= nil
+		table.insert(lines, string.format("State: %s (%ds)", tostring(raids.MatchState), math.floor(os.clock() - (raids.StateSince or os.clock()))))
+		table.insert(lines, "Enemies alive: " .. tostring(enemies))
+		table.insert(lines, "Retry allowed: " .. tostring(raids.RetryAllowed))
+		table.insert(lines, "Stage: " .. tostring(MatchUI.GetStageLabel()) .. " | Timer: " .. tostring(MatchUI.GetTimerSeconds()))
+	end
 	for _, name in ipairs({ cfg.NormalChestName, cfg.RareChestName }) do
 		local chest = Chest.Get(name)
 		local state = not chest and "not spawned" or (chest.Prompt.Enabled and "enabled" or "disabled")
@@ -1050,6 +1064,8 @@ return {
 	EndFallbackTime = 45,
 	RetryStateTimeout = 90,
 	RetryAfterChestDelay = 2,
+	FightGrace = 20,
+	DefeatRetryWindow = 60,
 	PromptEnableWait = 3,
 
 	OrderInterval = 0.6,
@@ -1143,6 +1159,10 @@ function Stage.RunRetry(raids)
 	local lastVote = -math.huge
 	while raids:IsRunning() do
 		local allowed = raids.RetryAllowed and not raids.ChestPending and not raids.Busy
+		if allowed and Packs.FindNearestEnemy() ~= nil then
+			local defeatAt = raids.DefeatAt
+			allowed = defeatAt ~= nil and os.clock() - defeatAt <= cfg.DefeatRetryWindow
+		end
 		if not allowed then
 			lastVote = -math.huge
 		elseif cfg.AutoRetry and raids:IsValidPlace() and (raids.RetryRequested or os.clock() - lastVote >= cfg.RetryInterval) then
@@ -1173,6 +1193,9 @@ local Raids = {
 	ChestPending = false,
 	RetryAllowed = false,
 	LastPromptAt = -math.huge,
+	DefeatAt = nil,
+	MatchState = "fighting",
+	StateSince = 0,
 }
 
 function Raids:Init(app)
@@ -2695,19 +2718,25 @@ function MatchUI.Watch(app)
 
 	pcall(function()
 		local fade = root:WaitForChild("VictoryBanner", 30).Text.ClipFrame.FadeGroup
+		local previous = fade.GroupTransparency
 		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 then
+			local value = fade.GroupTransparency
+			if value < 0.5 and value < previous then
 				markEnd("VICTORY")
 			end
+			previous = value
 		end)
 	end)
 
 	pcall(function()
 		local fade = root:WaitForChild("LossBanner", 30).ClipFrame.FadeGroup
+		local previous = fade.GroupTransparency
 		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 then
+			local value = fade.GroupTransparency
+			if value < 0.5 and value < previous then
 				markEnd("DEFEAT")
 			end
+			previous = value
 		end)
 	end)
 end
@@ -3389,12 +3418,12 @@ function RaidsTab:Build(win, app, Fluent)
 	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
 		:OnChanged(function(v) cfg.AutoBigChest = v end)
 	farm:AddButton({
-		Title = "Check chests",
+		Title = "Raid status",
 		Callback = function()
 			local ok, info = pcall(function()
-				return app.Import("src/features/raids/Chest").Describe(cfg)
+				return app.Import("src/features/raids/Chest").Describe(cfg, raids)
 			end)
-			Fluent:Notify({ Title = "Chests", Content = "Chests and keys", SubContent = ok and info or "Error", Duration = 8 })
+			Fluent:Notify({ Title = "Raid status", Content = "Current raid state", SubContent = ok and info or "Error", Duration = 10 })
 		end,
 	})
 

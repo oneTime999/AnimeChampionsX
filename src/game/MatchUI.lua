@@ -139,19 +139,25 @@ function MatchUI.Watch(app)
 
 	pcall(function()
 		local fade = root:WaitForChild("VictoryBanner", 30).Text.ClipFrame.FadeGroup
+		local previous = fade.GroupTransparency
 		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 then
+			local value = fade.GroupTransparency
+			if value < 0.5 and value < previous then
 				markEnd("VICTORY")
 			end
+			previous = value
 		end)
 	end)
 
 	pcall(function()
 		local fade = root:WaitForChild("LossBanner", 30).ClipFrame.FadeGroup
+		local previous = fade.GroupTransparency
 		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 then
+			local value = fade.GroupTransparency
+			if value < 0.5 and value < previous then
 				markEnd("DEFEAT")
 			end
+			previous = value
 		end)
 	end)
 end

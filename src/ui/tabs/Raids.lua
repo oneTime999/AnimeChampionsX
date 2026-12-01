@@ -13,12 +13,12 @@ function RaidsTab:Build(win, app, Fluent)
 	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
 		:OnChanged(function(v) cfg.AutoBigChest = v end)
 	farm:AddButton({
-		Title = "Check chests",
+		Title = "Raid status",
 		Callback = function()
 			local ok, info = pcall(function()
-				return app.Import("src/features/raids/Chest").Describe(cfg)
+				return app.Import("src/features/raids/Chest").Describe(cfg, raids)
 			end)
-			Fluent:Notify({ Title = "Chests", Content = "Chests and keys", SubContent = ok and info or "Error", Duration = 8 })
+			Fluent:Notify({ Title = "Raid status", Content = "Current raid state", SubContent = ok and info or "Error", Duration = 10 })
 		end,
 	})
 
