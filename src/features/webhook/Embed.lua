@@ -78,11 +78,20 @@ function Embed.Match(cfg, match, rewards, session, resources)
 	local total = session.Wins + session.Losses
 	local winRate = total > 0 and math.floor(session.Wins / total * 100 + 0.5) or 0
 
-	local rewardLines = {}
+	local merged, order = {}, {}
 	for _, reward in ipairs(rewards) do
 		local name = reward.Name or "Unknown"
-		local count = string.gsub(reward.Count or "x1", "^[xX]%s*", "")
-		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, name), name, count)))
+		local amount = tonumber((string.gsub(reward.Count or "x1", "[^%d]", ""))) or 1
+		if not merged[name] then
+			merged[name] = 0
+			table.insert(order, name)
+		end
+		merged[name] += amount
+	end
+
+	local rewardLines = {}
+	for _, name in ipairs(order) do
+		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, name), name, groupDigits(merged[name]))))
 	end
 	if #rewardLines == 0 then
 		rewardLines[1] = line(e, "No items shown")

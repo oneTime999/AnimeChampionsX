@@ -249,6 +249,12 @@ function Webhook:Finalize(pending)
 	end
 	self.Pending = nil
 
+	local raids = self.App:Get("raids")
+	local chestDeadline = os.clock() + 30
+	while raids and raids.ChestPending and os.clock() < chestDeadline and self:IsRunning() do
+		task.wait(0.25)
+	end
+
 	local deadline = os.clock() + self.Config.RewardsWait
 	while Rewards.Count() == 0 and os.clock() < deadline and self:IsRunning() do
 		task.wait(0.2)
@@ -259,7 +265,6 @@ function Webhook:Finalize(pending)
 	self._rearmAt = os.clock() + REARM_FALLBACK
 	self.Phase = "playing"
 
-	local raids = self.App:Get("raids")
 	if raids and raids.RequestRetry then
 		raids:RequestRetry()
 	end

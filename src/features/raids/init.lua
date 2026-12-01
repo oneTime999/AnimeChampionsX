@@ -11,6 +11,7 @@ local Raids = {
 	_running = false,
 	RetryRequested = false,
 	Busy = false,
+	ChestPending = false,
 }
 
 function Raids:Init(app)
