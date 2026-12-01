@@ -90,9 +90,35 @@ function Chest.RaidKeys(cfg)
 	return Inventory.FindContaining(items, "key") or 0
 end
 
-local function hasRaidKey(cfg)
-	local keys = Chest.RaidKeys(cfg)
-	return keys == nil or keys > 0
+function Chest.Id(chest)
+	if not chest then
+		return nil
+	end
+	local id = chest.Model:GetAttribute("ChestId")
+	return id ~= nil and tostring(id) or chest.Model:GetDebugId()
+end
+
+-- true when the player can open a locked chest (free for this user, or owns its key item)
+local function canOpen(cfg, chest)
+	local model = chest.Model
+	local keyId = model:GetAttribute("LockKeyItemId")
+	if keyId == nil or keyId == "" then
+		return true
+	end
+	local freeIds = tostring(model:GetAttribute("LockFreeUserIds") or "")
+	if string.find(freeIds, tostring(Services.LocalPlayer.UserId), 1, true) then
+		return true
+	end
+	local ok, items, status = pcall(Inventory.GetItems)
+	if not ok or status ~= "ok" then
+		return true
+	end
+	local count = Inventory.Find(items, tostring(keyId))
+	if count == nil then
+		count = Chest.RaidKeys(cfg) or 0
+	end
+	Log.Add("Rare chest needs %s, player has %s", tostring(keyId), tostring(count))
+	return count > 0
 end
 
 -- Teleports to the chest first, waits for its prompt to be usable, then interacts
@@ -177,7 +203,7 @@ function Chest.Run(raids)
 	local fightStartedAt = os.clock()
 	local sawEnemies = false
 	local noEnemySince = nil
-	local normalSeenAbsent = false
+	local handled = {}
 	local outcome = nil
 	local run = {}
 	local retryEnteredAt = 0
@@ -185,7 +211,6 @@ function Chest.Run(raids)
 	local targetGoneAt = nil
 	local retryTimer = nil
 	local enemiesClearedInRetry = false
-	local normalClearedInRetry = false
 	local lastEnemies = nil
 	local signatures = {}
 
@@ -217,7 +242,6 @@ function Chest.Run(raids)
 		targetGoneAt = nil
 		retryTimer = timer
 		enemiesClearedInRetry = not enemies
-		normalClearedInRetry = false
 		setState("retry", "chests done, waiting on " .. tostring(target))
 	end
 
@@ -225,7 +249,6 @@ function Chest.Run(raids)
 		fightStartedAt = os.clock()
 		sawEnemies = enemies
 		noEnemySince = nil
-		normalSeenAbsent = false
 		outcome = nil
 		raids.DefeatAt = nil
 		setState("fighting", reason)
@@ -259,6 +282,10 @@ function Chest.Run(raids)
 		local rare = Chest.Get(cfg.RareChestName)
 		local normalPresent = Chest.IsPresent(normal)
 		local rarePresent = Chest.IsPresent(rare)
+		local normalId = Chest.Id(normal)
+		local rareId = Chest.Id(rare)
+		local normalNew = normalPresent and not handled[normalId]
+		local rareNew = rarePresent and not handled[rareId]
 		local timer = MatchUI.GetTimerSeconds()
 
 		if enemies ~= lastEnemies then
@@ -280,9 +307,6 @@ function Chest.Run(raids)
 			else
 				noEnemySince = noEnemySince or now
 			end
-			if not normalPresent then
-				normalSeenAbsent = true
-			end
 
 			local inGrace = now - fightStartedAt < cfg.FightGrace
 			local lastEnd = MatchUI.LastEnd
@@ -290,8 +314,8 @@ function Chest.Run(raids)
 
 			if not inGrace and (MatchUI.IsDefeatShown() or (freshSignal and lastEnd.Outcome == "DEFEAT") or (timer == 0 and sawEnemies)) then
 				startEnding("DEFEAT", "defeat detected")
-			elseif normalPresent and normalSeenAbsent and not enemies then
-				startEnding("VICTORY", "normal chest appeared")
+			elseif normalNew and not enemies then
+				startEnding("VICTORY", "new normal chest " .. tostring(normalId))
 			elseif freshSignal and lastEnd.Outcome ~= "DEFEAT" and not enemies then
 				startEnding("VICTORY", "victory signal")
 			elseif sawEnemies and noEnemySince and now - noEnemySince >= cfg.EndFallbackTime then
@@ -301,24 +325,35 @@ function Chest.Run(raids)
 		elseif state == "ending" then
 			if outcome == "DEFEAT" then
 				enterRetry(nil, enemies, timer)
-			elseif cfg.AutoChest and not run.NormalDone and normalPresent then
+			elseif cfg.AutoChest and not run.NormalDone and normalNew then
 				run.NormalCalls += 1
+				run.NormalId = normalId
 				local done = collect(normal, NORMAL_ATTEMPTS)
 				if done or run.NormalCalls >= NORMAL_MAX_CALLS then
 					run.NormalDone = true
+					handled[normalId] = true
 				end
 			elseif cfg.AutoChest and not run.NormalDone and run.NormalCalls == 0 and now - raids.StateSince < cfg.ChestAppearWait then
 				-- the end was detected by a signal: give the normal chest a moment to appear
-			elseif cfg.AutoBigChest and not run.RareDone and rarePresent and hasRaidKey(cfg) then
+			elseif cfg.AutoBigChest and not run.RareDone and rareNew and canOpen(cfg, rare) then
 				run.RareDone = true
+				run.RareId = rareId
+				handled[rareId] = true
 				collect(rare, 1)
 			else
+				if normalPresent then
+					handled[normalId] = true
+				end
+				if rarePresent then
+					handled[rareId] = true
+				end
 				local target = (run.RareDone and "rare") or (run.NormalCalls > 0 and "normal") or nil
 				enterRetry(target, enemies, timer)
 			end
 
 		elseif state == "retry" then
-			local targetPresent = (retryTarget == "rare" and rarePresent) or (retryTarget == "normal" and normalPresent)
+			local targetPresent = (retryTarget == "rare" and rarePresent and rareId == run.RareId)
+				or (retryTarget == "normal" and normalPresent and normalId == run.NormalId)
 			if retryTarget and targetPresent then
 				targetGoneAt = nil
 			elseif retryTarget and not targetGoneAt then
@@ -342,9 +377,6 @@ function Chest.Run(raids)
 			if not enemies then
 				enemiesClearedInRetry = true
 			end
-			if not normalPresent then
-				normalClearedInRetry = true
-			end
 
 			local timerReset = timer ~= nil and retryTimer ~= nil and timer > retryTimer + 5
 			if enemies and enemiesClearedInRetry then
@@ -353,8 +385,8 @@ function Chest.Run(raids)
 				startFighting("HUD timer reset", enemies)
 			elseif now - retryEnteredAt >= cfg.RetryStateTimeout then
 				startFighting("retry state timeout", enemies)
-			elseif normalPresent and normalClearedInRetry and not enemies then
-				startEnding("VICTORY", "new normal chest appeared")
+			elseif normalNew and not enemies then
+				startEnding("VICTORY", "new normal chest " .. tostring(normalId))
 			end
 			if timer then
 				retryTimer = math.min(retryTimer or timer, timer)

@@ -12,7 +12,7 @@ return {
 
 	NormalChestName = "World1Chest",
 	RareChestName = "World1ChestRare",
-	RaidKeyIds = { "raid_key", "raidkey", "raid_keys" },
+	RaidKeyIds = { "challenge_key", "raid_key" },
 	ChestAppearWait = 8,
 	EndFallbackTime = 120,
 	RetryStateTimeout = 90,
@@ -25,6 +25,7 @@ return {
 	OrderInterval = 0.6,
 	StageCycleInterval = 1.0,
 	RetryInterval = 5,
+	RetryRevoteDelay = 15,
 	RepositionDistance = 12,
 	PositionOffset = Vector3.new(0, 1.5, 3),
 	DismissClick = Vector2.new(0.12, 0.82),
