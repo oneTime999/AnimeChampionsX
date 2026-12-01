@@ -89,6 +89,7 @@ function Chest.Collect(chest, raids, attempts)
 		task.wait(0.3)
 
 		Prompts.Fire(prompt, isDone)
+		raids.LastPromptAt = os.clock()
 
 		local deadline = os.clock() + 3
 		while not isDone() and os.clock() < deadline do
@@ -149,7 +150,7 @@ function Chest.Run(raids)
 		state = newState
 		raids.MatchState = newState
 		raids.ChestPending = newState == "ending"
-		raids.RetryAllowed = newState == "retry"
+		raids.RetryAllowed = false
 	end
 
 	local function startEnding()
@@ -242,6 +243,7 @@ function Chest.Run(raids)
 			end
 
 		elseif state == "retry" then
+			raids.RetryAllowed = now - (raids.LastPromptAt or -math.huge) >= cfg.RetryAfterChestDelay
 			if not normalAvailable then
 				normalClearedSinceRetry = true
 			end

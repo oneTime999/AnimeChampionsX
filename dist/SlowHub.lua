@@ -170,7 +170,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.1.1",
+	Version = "2.1.2",
 	Author = "onetime.999",
 }
 end
@@ -782,6 +782,7 @@ function Chest.Collect(chest, raids, attempts)
 		task.wait(0.3)
 
 		Prompts.Fire(prompt, isDone)
+		raids.LastPromptAt = os.clock()
 
 		local deadline = os.clock() + 3
 		while not isDone() and os.clock() < deadline do
@@ -842,7 +843,7 @@ function Chest.Run(raids)
 		state = newState
 		raids.MatchState = newState
 		raids.ChestPending = newState == "ending"
-		raids.RetryAllowed = newState == "retry"
+		raids.RetryAllowed = false
 	end
 
 	local function startEnding()
@@ -935,6 +936,7 @@ function Chest.Run(raids)
 			end
 
 		elseif state == "retry" then
+			raids.RetryAllowed = now - (raids.LastPromptAt or -math.huge) >= cfg.RetryAfterChestDelay
 			if not normalAvailable then
 				normalClearedSinceRetry = true
 			end
@@ -1047,6 +1049,7 @@ return {
 	ChestAppearWait = 8,
 	EndFallbackTime = 45,
 	RetryStateTimeout = 90,
+	RetryAfterChestDelay = 2,
 	PromptEnableWait = 3,
 
 	OrderInterval = 0.6,
@@ -1169,6 +1172,7 @@ local Raids = {
 	Busy = false,
 	ChestPending = false,
 	RetryAllowed = false,
+	LastPromptAt = -math.huge,
 }
 
 function Raids:Init(app)
@@ -1636,13 +1640,26 @@ local function findSlot(inst, stop)
 	return nil
 end
 
+local archived = {}
+local REUSE_GAP = 3
+
+local function newEntry(slot)
+	sequence += 1
+	return {
+		Order = (tonumber(string.match(slot.Name, "%d+")) or 999) + sequence * 1000,
+		UpdatedAt = os.clock(),
+	}
+end
+
 local function register(slot)
 	local entry = captured[slot]
 	if not entry then
-		sequence += 1
-		entry = {
-			Order = (tonumber(string.match(slot.Name, "%d+")) or 999) + sequence * 1000,
-		}
+		entry = newEntry(slot)
+		captured[slot] = entry
+	elseif entry.Name and os.clock() - entry.UpdatedAt > REUSE_GAP then
+		-- the same slot is being reused by a later popup (second chest): keep the old reward
+		table.insert(archived, { Name = entry.Name, Count = entry.Count, Order = entry.Order })
+		entry = newEntry(slot)
 		captured[slot] = entry
 	end
 
@@ -1655,6 +1672,7 @@ local function register(slot)
 	if countLabel and countLabel:IsA("TextLabel") and countLabel.Text ~= "" then
 		entry.Count = countLabel.Text
 	end
+	entry.UpdatedAt = os.clock()
 
 	if entry.Name and Rewards.OnSlotFilled then
 		task.spawn(Rewards.OnSlotFilled)
@@ -1706,7 +1724,7 @@ function Rewards.Init(app)
 end
 
 function Rewards.Count()
-	local total = 0
+	local total = #archived
 	for _, entry in pairs(captured) do
 		if entry.Name then
 			total += 1
@@ -1717,10 +1735,10 @@ end
 
 function Rewards.Get()
 	local list = {}
-	for slot, entry in pairs(captured) do
-		if slot.Parent then
-			register(slot)
-		end
+	for _, entry in ipairs(archived) do
+		table.insert(list, entry)
+	end
+	for _, entry in pairs(captured) do
 		if entry.Name then
 			table.insert(list, entry)
 		end
@@ -1733,6 +1751,7 @@ end
 
 function Rewards.Clear()
 	table.clear(captured)
+	table.clear(archived)
 end
 
 return Rewards

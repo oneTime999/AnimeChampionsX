@@ -16,6 +16,7 @@ return {
 	ChestAppearWait = 8,
 	EndFallbackTime = 45,
 	RetryStateTimeout = 90,
+	RetryAfterChestDelay = 2,
 	PromptEnableWait = 3,
 
 	OrderInterval = 0.6,
