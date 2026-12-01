@@ -47,6 +47,22 @@ function MatchUI.HasOutcomeBanner()
 	return shown
 end
 
+function MatchUI.GetTimerSeconds()
+	local gui = MatchUI.GetPlayerGui()
+	local current = gui
+	for _, name in ipairs({ "HUD", "StageGameplayHUD", "Content", "Header", "Stats", "Timer", "Pill", "Info", "Value" }) do
+		current = current and current:FindFirstChild(name)
+	end
+	if not current or not current:IsA("TextLabel") then
+		return nil
+	end
+	local minutes, seconds = string.match(current.Text, "(%d+):(%d+)")
+	if not minutes then
+		return nil
+	end
+	return tonumber(minutes) * 60 + tonumber(seconds)
+end
+
 function MatchUI.HasEnded()
 	return MatchUI.IsResultsOpen() == true or MatchUI.HasOutcomeBanner()
 end

@@ -170,7 +170,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.0.0",
+	Version = "2.0.1",
 	Author = "onetime.999",
 }
 end
@@ -856,9 +856,15 @@ function Chest.Collect(chest, raids, attempts)
 	local cfg = raids.Config
 	local root, prompt, model = chest.Root, chest.Prompt, chest.Model
 	local startGeneration = RewardsPopup.Generation
+	local wasEnabled = prompt.Enabled
 
 	local function isDone()
-		return RewardsPopup.Generation > startGeneration or not model:IsDescendantOf(Services.Workspace)
+		if prompt.Enabled then
+			wasEnabled = true
+		end
+		return RewardsPopup.Generation > startGeneration
+			or not model:IsDescendantOf(Services.Workspace)
+			or (wasEnabled and not prompt.Enabled)
 	end
 
 	for _ = 1, attempts do
@@ -922,6 +928,8 @@ function Chest.Run(raids)
 	local noEnemySince = nil
 	local sawEnemies = false
 	local run = {}
+	local retryTimer = nil
+	local normalClearedSinceRetry = false
 
 	local function isRunning()
 		return raids:IsRunning()
@@ -962,6 +970,9 @@ function Chest.Run(raids)
 		local enemies = Packs.FindNearestEnemy() ~= nil
 		local normal = Chest.Get(cfg.NormalChestName)
 		local rare = Chest.Get(cfg.RareChestName)
+		local normalAvailable = normal ~= nil and normal.Prompt.Enabled
+		local rareAvailable = rare ~= nil and rare.Prompt.Enabled
+		local timer = MatchUI.GetTimerSeconds()
 
 		if state == "fighting" then
 			if enemies then
@@ -973,14 +984,14 @@ function Chest.Run(raids)
 
 			local timedOut = sawEnemies and noEnemySince ~= nil and now - noEnemySince >= cfg.EndFallbackTime
 			local resultsShown = MatchUI.HasOutcomeBanner() or (not enemies and MatchUI.IsResultsOpen() == true)
-			if normal or resultsShown or timedOut then
+			if normalAvailable or resultsShown or timedOut then
 				startEnding()
 			end
 
 		elseif state == "ending" then
 			local needNormal = cfg.AutoChest and not run.NormalDone
 
-			if needNormal and normal then
+			if needNormal and normal and (normalAvailable or run.NormalCalls == 0) then
 				run.NormalCalls += 1
 				local done = collect(normal, NORMAL_ATTEMPTS)
 				if done or run.NormalCalls >= NORMAL_MAX_CALLS then
@@ -988,27 +999,32 @@ function Chest.Run(raids)
 				end
 			elseif needNormal and now - endAt < cfg.ChestAppearWait then
 				-- waiting for the normal chest to spawn
-			elseif cfg.AutoBigChest and not run.RareDone and rare and hasRaidKey(cfg) then
+			elseif cfg.AutoBigChest and not run.RareDone and rareAvailable and hasRaidKey(cfg) then
 				run.RareDone = true
 				collect(rare, 1)
 			else
 				sawEnemies = false
 				noEnemySince = nil
+				retryTimer = timer
+				normalClearedSinceRetry = not normalAvailable
 				setState("retry")
 			end
 
 		elseif state == "retry" then
-			if enemies and not normal then
-				sawEnemies = true
+			if not normalAvailable then
+				normalClearedSinceRetry = true
+			end
+
+			local timerReset = timer ~= nil and retryTimer ~= nil and timer > retryTimer + 5
+			if (enemies and not normalAvailable) or timerReset then
+				sawEnemies = enemies
 				setState("fighting")
-			elseif normal and normal.Model ~= run.LastNormal and run.NormalDone and normal.Prompt.Enabled then
-				run.LastNormal = normal.Model
+			elseif normalAvailable and normalClearedSinceRetry then
 				startEnding()
 			end
-		end
-
-		if state == "ending" and run.NormalDone and normal then
-			run.LastNormal = normal.Model
+			if timer then
+				retryTimer = math.min(retryTimer or timer, timer)
+			end
 		end
 
 		task.wait(0.3)
@@ -2634,6 +2650,22 @@ function MatchUI.HasOutcomeBanner()
 		end)
 	end
 	return shown
+end
+
+function MatchUI.GetTimerSeconds()
+	local gui = MatchUI.GetPlayerGui()
+	local current = gui
+	for _, name in ipairs({ "HUD", "StageGameplayHUD", "Content", "Header", "Stats", "Timer", "Pill", "Info", "Value" }) do
+		current = current and current:FindFirstChild(name)
+	end
+	if not current or not current:IsA("TextLabel") then
+		return nil
+	end
+	local minutes, seconds = string.match(current.Text, "(%d+):(%d+)")
+	if not minutes then
+		return nil
+	end
+	return tonumber(minutes) * 60 + tonumber(seconds)
 end
 
 function MatchUI.HasEnded()
