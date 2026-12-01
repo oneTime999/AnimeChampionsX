@@ -14,6 +14,8 @@ return {
 	RareChestName = "World1ChestRare",
 	RaidKeyIds = { "raid_key", "raidkey", "raid_keys" },
 	ChestAppearWait = 8,
+	EndFallbackTime = 45,
+	PromptEnableWait = 3,
 
 	OrderInterval = 0.6,
 	StageCycleInterval = 1.0,

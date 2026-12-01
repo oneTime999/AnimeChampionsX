@@ -26,4 +26,29 @@ function MatchUI.IsResultsOpen()
 	return frame.Visible
 end
 
+function MatchUI.HasOutcomeBanner()
+	local root = MatchUI.GetResultsRoot()
+	if not root then
+		return false
+	end
+	local shown = false
+	pcall(function()
+		if root.VictoryBanner.Text.ClipFrame.FadeGroup.GroupTransparency < 0.85 then
+			shown = true
+		end
+	end)
+	if not shown then
+		pcall(function()
+			if root.LossBanner.ClipFrame.FadeGroup.GroupTransparency < 0.85 then
+				shown = true
+			end
+		end)
+	end
+	return shown
+end
+
+function MatchUI.HasEnded()
+	return MatchUI.IsResultsOpen() == true or MatchUI.HasOutcomeBanner()
+end
+
 return MatchUI

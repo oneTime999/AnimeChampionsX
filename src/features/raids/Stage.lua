@@ -58,8 +58,10 @@ function Stage.RunRetry(raids)
 	local cfg = raids.Config
 	local lastVote = -math.huge
 	while raids:IsRunning() do
-		local blocked = raids.ChestPending or raids.Busy
-		if cfg.AutoRetry and not blocked and raids:IsValidPlace() and (raids.RetryRequested or os.clock() - lastVote >= cfg.RetryInterval) then
+		local allowed = raids.RetryAllowed and not raids.ChestPending and not raids.Busy
+		if not allowed then
+			lastVote = -math.huge
+		elseif cfg.AutoRetry and raids:IsValidPlace() and (raids.RetryRequested or os.clock() - lastVote >= cfg.RetryInterval) then
 			raids.RetryRequested = false
 			lastVote = os.clock()
 			Stage.VoteRetry()
