@@ -16,9 +16,9 @@ function RaidsTab:Build(win, app, Fluent)
 		Title = "Check chests",
 		Callback = function()
 			local ok, info = pcall(function()
-				return app.Import("src/features/raids/Chest").Describe()
+				return app.Import("src/features/raids/Chest").Describe(cfg)
 			end)
-			Fluent:Notify({ Title = "Chests", Content = "Chests on map", SubContent = ok and info or "Error", Duration = 8 })
+			Fluent:Notify({ Title = "Chests", Content = "Chests and keys", SubContent = ok and info or "Error", Duration = 8 })
 		end,
 	})
 

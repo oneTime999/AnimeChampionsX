@@ -84,4 +84,14 @@ function Inventory.Find(items, key)
 	return nil
 end
 
+function Inventory.FindContaining(items, fragment)
+	local wanted = normalize(fragment)
+	for id, count in pairs(items) do
+		if string.find(normalize(id), wanted, 1, true) then
+			return count, id
+		end
+	end
+	return nil
+end
+
 return Inventory

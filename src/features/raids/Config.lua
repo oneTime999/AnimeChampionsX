@@ -10,6 +10,11 @@ return {
 	AutoChest = true,
 	AutoBigChest = true,
 
+	NormalChestName = "World1Chest",
+	RareChestName = "World1ChestRare",
+	RaidKeyIds = { "raid_key", "raidkey", "raid_keys" },
+	ChestAppearWait = 8,
+
 	OrderInterval = 0.6,
 	StageCycleInterval = 1.0,
 	RetryInterval = 5,

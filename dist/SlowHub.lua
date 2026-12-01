@@ -170,7 +170,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "1.8.0",
+	Version = "1.9.0",
 	Author = "onetime.999",
 }
 end
@@ -801,17 +801,24 @@ local Input = Import("src/core/Input")
 local Prompts = Import("src/game/Prompts")
 local RewardsPopup = Import("src/game/RewardsPopup")
 local Packs = Import("src/game/Packs")
+local Inventory = Import("src/game/Inventory")
 
 local Chest = {}
 
 local CHEST_OFFSET = Vector3.new(0, 3, 0)
 local NORMAL_ATTEMPTS = 5
 local NORMAL_MAX_CALLS = 2
-local MATCH_OVER_DELAY = 1.5
 local POPUP_CLOSE_TIMEOUT = 10
-local PENDING_TIMEOUT = 45
 
-local function promptOf(chest)
+local function getPrimary()
+	local maps = Services.Workspace:FindFirstChild("Maps")
+	return maps and maps:FindFirstChild("primary")
+end
+
+-- Returns root, prompt for a chest by exact name, or nil when missing or disabled
+function Chest.Get(name)
+	local primary = getPrimary()
+	local chest = primary and primary:FindFirstChild(name)
 	local root = chest and chest:FindFirstChild("RootPart")
 	local prompt = root and root:FindFirstChildOfClass("ProximityPrompt")
 	if prompt and prompt.Enabled then
@@ -820,37 +827,33 @@ local function promptOf(chest)
 	return nil
 end
 
--- Returns the first available normal chest and the first available rare chest
-function Chest.Find()
-	local maps = Services.Workspace:FindFirstChild("Maps")
-	local primary = maps and maps:FindFirstChild("primary")
-	if not primary then
-		return nil, nil
+-- true = has a key, false = confirmed no key, nil = inventory could not be read
+function Chest.RaidKeys(cfg)
+	local ok, items, status = pcall(Inventory.GetItems)
+	if not ok or status ~= "ok" then
+		return nil
 	end
-
-	local normal, rare
-	for _, child in ipairs(primary:GetChildren()) do
-		if string.find(child.Name, "Chest") then
-			local root, prompt = promptOf(child)
-			if prompt then
-				local entry = { Root = root, Prompt = prompt, Name = child.Name }
-				if string.find(child.Name, "Rare") then
-					rare = rare or entry
-				else
-					normal = normal or entry
-				end
-			end
+	for _, id in ipairs(cfg.RaidKeyIds) do
+		local count = Inventory.Find(items, id)
+		if count then
+			return count
 		end
 	end
-	return normal, rare
+	return Inventory.FindContaining(items, "key") or 0
 end
 
-function Chest.Collect(entry, raids, attempts)
-	local root, prompt = entry.Root, entry.Prompt
+local function hasRaidKey(cfg)
+	local keys = Chest.RaidKeys(cfg)
+	return keys == nil or keys > 0
+end
+
+function Chest.Collect(root, prompt, raids, attempts)
 	local startGeneration = RewardsPopup.Generation
 
 	local function isDone()
-		return RewardsPopup.Generation > startGeneration or not prompt.Parent or not prompt.Enabled
+		return RewardsPopup.Generation > startGeneration
+			or not prompt:IsDescendantOf(Services.Workspace)
+			or not prompt.Enabled
 	end
 
 	for _ = 1, attempts do
@@ -901,32 +904,33 @@ local function runDismiss(raids)
 	end
 end
 
-local function newRun()
-	return { NormalCalls = 0, NormalDone = false, RareTried = false }
-end
-
 function Chest.Run(raids)
 	local cfg = raids.Config
-	local run = newRun()
-	local lastEnemyAt = os.clock()
-	local pendingSince = nil
-	local noChestSince = nil
+	local normalCalls = setmetatable({}, { __mode = "k" })
+	local rareTried = setmetatable({}, { __mode = "k" })
+	local fighting = false
+	local endStartedAt = nil
+	local chestSeenThisEnd = false
+
+	local function isRunning()
+		return raids:IsRunning()
+	end
 
 	local function setPending(value)
-		if value then
-			pendingSince = pendingSince or os.clock()
-		else
-			pendingSince = nil
-		end
 		raids.ChestPending = value
+	end
+
+	local function collect(root, prompt, attempts)
+		setPending(true)
+		raids.Busy = true
+		local ok, done = pcall(Chest.Collect, root, prompt, raids, attempts)
+		RewardsPopup.WaitClosed(POPUP_CLOSE_TIMEOUT, isRunning)
+		raids.Busy = false
+		return ok and done
 	end
 
 	pcall(RewardsPopup.Init, raids.App)
 	task.spawn(runDismiss, raids)
-
-	local isRunning = function()
-		return raids:IsRunning()
-	end
 
 	while raids:IsRunning() do
 		if not (cfg.AutoChest or cfg.AutoBigChest) or not raids:IsValidPlace() then
@@ -936,63 +940,50 @@ function Chest.Run(raids)
 		end
 
 		if Packs.FindNearestEnemy() then
-			lastEnemyAt = os.clock()
-			if run.NormalCalls > 0 or run.RareTried then
-				run = newRun()
-			end
+			fighting = true
+			endStartedAt = nil
+			chestSeenThisEnd = false
 			setPending(false)
 			task.wait(0.5)
 			continue
 		end
 
-		if os.clock() - lastEnemyAt < MATCH_OVER_DELAY then
-			task.wait(0.25)
+		if fighting then
+			fighting = false
+			endStartedAt = os.clock()
+			chestSeenThisEnd = false
+		end
+
+		-- 1. Normal chest
+		local normalRoot, normalPrompt = Chest.Get(cfg.NormalChestName)
+		if normalPrompt then
+			chestSeenThisEnd = true
+		end
+		if cfg.AutoChest and normalPrompt and (normalCalls[normalPrompt] or 0) < NORMAL_MAX_CALLS then
+			normalCalls[normalPrompt] = (normalCalls[normalPrompt] or 0) + 1
+			collect(normalRoot, normalPrompt, NORMAL_ATTEMPTS)
+			task.wait(0.3)
 			continue
 		end
 
-		local normal, rare = Chest.Find()
-
-		if not normal and not rare then
-			noChestSince = noChestSince or os.clock()
-			if os.clock() - noChestSince > 3 and (run.NormalCalls > 0 or run.RareTried) then
-				run = newRun()
-			end
-			setPending(false)
-			task.wait(0.5)
-			continue
+		-- 2. Rare chest: only after the normal one, only if enabled and the player has a Raid Key
+		local rareRoot, rarePrompt = Chest.Get(cfg.RareChestName)
+		if rarePrompt then
+			chestSeenThisEnd = true
 		end
-		noChestSince = nil
-
-		local needNormal = cfg.AutoChest and normal ~= nil and not run.NormalDone and run.NormalCalls < NORMAL_MAX_CALLS
-		local needRare = cfg.AutoBigChest and rare ~= nil and not run.RareTried
-
-		if not needNormal and not needRare then
-			setPending(false)
-			task.wait(0.5)
+		if cfg.AutoBigChest and rarePrompt and not rareTried[rarePrompt] and hasRaidKey(cfg) then
+			rareTried[rarePrompt] = true
+			collect(rareRoot, rarePrompt, 1)
+			task.wait(0.3)
 			continue
 		end
 
-		setPending(true)
-		if os.clock() - pendingSince > PENDING_TIMEOUT then
-			run.NormalDone, run.RareTried = true, true
-			setPending(false)
-			continue
-		end
-
-		raids.Busy = true
-		if needNormal then
-			run.NormalCalls += 1
-			local ok, done = pcall(Chest.Collect, normal, raids, NORMAL_ATTEMPTS)
-			if ok and done then
-				run.NormalDone = true
-			end
-		else
-			run.RareTried = true
-			pcall(Chest.Collect, rare, raids, 1)
-		end
-		RewardsPopup.WaitClosed(POPUP_CLOSE_TIMEOUT, isRunning)
-		raids.Busy = false
-
+		-- 3. Nothing left: hold retry briefly while the chest is expected to appear
+		local waitingForChest = endStartedAt ~= nil
+			and not chestSeenThisEnd
+			and cfg.AutoChest
+			and os.clock() - endStartedAt < cfg.ChestAppearWait
+		setPending(waitingForChest)
 		task.wait(0.3)
 	end
 
@@ -1000,22 +991,19 @@ function Chest.Run(raids)
 	raids.Busy = false
 end
 
-function Chest.Describe()
-	local maps = Services.Workspace:FindFirstChild("Maps")
-	local primary = maps and maps:FindFirstChild("primary")
-	if not primary then
-		return "Maps.primary not found"
-	end
+function Chest.Describe(cfg)
 	local lines = {}
-	for _, child in ipairs(primary:GetChildren()) do
-		if string.find(child.Name, "Chest") then
-			local root = child:FindFirstChild("RootPart")
-			local prompt = root and root:FindFirstChildOfClass("ProximityPrompt")
-			local state = not root and "no RootPart" or not prompt and "no prompt" or (prompt.Enabled and "enabled" or "disabled")
-			table.insert(lines, child.Name .. ": " .. state)
-		end
+	for _, name in ipairs({ cfg.NormalChestName, cfg.RareChestName }) do
+		local primary = getPrimary()
+		local chest = primary and primary:FindFirstChild(name)
+		local root = chest and chest:FindFirstChild("RootPart")
+		local prompt = root and root:FindFirstChildOfClass("ProximityPrompt")
+		local state = not chest and "not spawned" or not prompt and "no prompt" or (prompt.Enabled and "enabled" or "disabled")
+		table.insert(lines, name .. ": " .. state)
 	end
-	return #lines > 0 and table.concat(lines, "\n") or "No chests found"
+	local keys = Chest.RaidKeys(cfg)
+	table.insert(lines, "Raid Keys: " .. (keys == nil and "inventory not loaded" or tostring(keys)))
+	return table.concat(lines, "\n")
 end
 
 return Chest
@@ -1075,6 +1063,11 @@ return {
 	AutoRetry = true,
 	AutoChest = true,
 	AutoBigChest = true,
+
+	NormalChestName = "World1Chest",
+	RareChestName = "World1ChestRare",
+	RaidKeyIds = { "raid_key", "raidkey", "raid_keys" },
+	ChestAppearWait = 8,
 
 	OrderInterval = 0.6,
 	StageCycleInterval = 1.0,
@@ -2550,6 +2543,16 @@ function Inventory.Find(items, key)
 	return nil
 end
 
+function Inventory.FindContaining(items, fragment)
+	local wanted = normalize(fragment)
+	for id, count in pairs(items) do
+		if string.find(normalize(id), wanted, 1, true) then
+			return count, id
+		end
+	end
+	return nil
+end
+
 return Inventory
 end
 
@@ -3258,9 +3261,9 @@ function RaidsTab:Build(win, app, Fluent)
 		Title = "Check chests",
 		Callback = function()
 			local ok, info = pcall(function()
-				return app.Import("src/features/raids/Chest").Describe()
+				return app.Import("src/features/raids/Chest").Describe(cfg)
 			end)
-			Fluent:Notify({ Title = "Chests", Content = "Chests on map", SubContent = ok and info or "Error", Duration = 8 })
+			Fluent:Notify({ Title = "Chests", Content = "Chests and keys", SubContent = ok and info or "Error", Duration = 8 })
 		end,
 	})
 
