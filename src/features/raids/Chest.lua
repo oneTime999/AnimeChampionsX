@@ -4,6 +4,7 @@ local Character = Import("src/core/Character")
 local Input = Import("src/core/Input")
 local Prompts = Import("src/game/Prompts")
 local RewardsPopup = Import("src/game/RewardsPopup")
+local Packs = Import("src/game/Packs")
 
 local Chest = {}
 
@@ -74,7 +75,9 @@ function Chest.Collect(entry, raids)
 		end
 		task.wait(0.3)
 
-		Prompts.Fire(prompt)
+		Prompts.Fire(prompt, function()
+			return isDone(prompt)
+		end)
 
 		local deadline = os.clock() + 3
 		while not isDone(prompt) and os.clock() < deadline do
@@ -110,14 +113,19 @@ function Chest.Run(raids)
 	local collected = setmetatable({}, { __mode = "k" })
 	local normalCollectedAt = -math.huge
 	local rareTriedAt = -math.huge
-	local RARE_WINDOW = 30
-	local RARE_STANDALONE_COOLDOWN = 120
+	local RARE_WINDOW = 60
+	local RARE_COOLDOWN = 120
+	local COLLECTED_TTL = 90
+
+	local function isCollected(prompt)
+		local at = collected[prompt]
+		return at ~= nil and os.clock() - at < COLLECTED_TTL
+	end
 
 	local function rareAllowed()
-		if cfg.AutoChest then
-			return normalCollectedAt > rareTriedAt and os.clock() - normalCollectedAt <= RARE_WINDOW
-		end
-		return os.clock() - rareTriedAt >= RARE_STANDALONE_COOLDOWN
+		local afterNormal = normalCollectedAt > rareTriedAt and os.clock() - normalCollectedAt <= RARE_WINDOW
+		local noEnemies = os.clock() - rareTriedAt >= RARE_COOLDOWN and Packs.FindNearestEnemy() == nil
+		return afterNormal or noEnemies
 	end
 
 	task.spawn(runDismiss, raids)
@@ -126,7 +134,7 @@ function Chest.Run(raids)
 		if (cfg.AutoChest or cfg.AutoBigChest) and raids:IsValidPlace() then
 			for _, entry in ipairs(Chest.FindAll()) do
 				local prompt = entry.Prompt
-				local eligible = wanted(cfg, entry) and not collected[prompt]
+				local eligible = wanted(cfg, entry) and not isCollected(prompt)
 				if entry.Rare then
 					eligible = eligible and rareAllowed()
 				else
@@ -144,7 +152,7 @@ function Chest.Run(raids)
 					end
 					if ok and done then
 						if not entry.Rare then
-							collected[prompt] = true
+							collected[prompt] = os.clock()
 						end
 						while RewardsPopup.IsOpen() and raids:IsRunning() do
 							task.wait(0.3)
@@ -156,6 +164,24 @@ function Chest.Run(raids)
 		end
 		task.wait(0.5)
 	end
+end
+
+function Chest.Describe()
+	local maps = Services.Workspace:FindFirstChild("Maps")
+	local primary = maps and maps:FindFirstChild("primary")
+	if not primary then
+		return "Maps.primary not found"
+	end
+	local lines = {}
+	for _, child in ipairs(primary:GetChildren()) do
+		if string.find(child.Name, "Chest") then
+			local root = child:FindFirstChild("RootPart")
+			local prompt = root and root:FindFirstChildOfClass("ProximityPrompt")
+			local state = not root and "no RootPart" or not prompt and "no prompt" or (prompt.Enabled and "enabled" or "disabled")
+			table.insert(lines, child.Name .. ": " .. state)
+		end
+	end
+	return #lines > 0 and table.concat(lines, "\n") or "No chests found"
 end
 
 return Chest

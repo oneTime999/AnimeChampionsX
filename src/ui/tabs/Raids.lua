@@ -12,6 +12,15 @@ function RaidsTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.AutoChest = v end)
 	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
 		:OnChanged(function(v) cfg.AutoBigChest = v end)
+	farm:AddButton({
+		Title = "Check chests",
+		Callback = function()
+			local ok, info = pcall(function()
+				return app.Import("src/features/raids/Chest").Describe()
+			end)
+			Fluent:Notify({ Title = "Chests", Content = "Chests on map", SubContent = ok and info or "Error", Duration = 8 })
+		end,
+	})
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })
