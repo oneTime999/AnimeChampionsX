@@ -1,6 +1,5 @@
 local Import = ...
 local Remotes = Import("src/core/Remotes")
-local CardWatcher = Import("src/features/raids/CardWatcher")
 local CardScreen = Import("src/features/raids/CardScreen")
 local Packs = Import("src/game/Packs")
 
@@ -13,6 +12,9 @@ function Stage.ReadyNext()
 	Remotes.Fire("Raid_ReadyNextStage")
 end
 
+-- Votes for the highest-priority card. When the card screen is readable, only the best
+-- card on screen is voted. Otherwise every card is voted from lowest to highest priority,
+-- so the last valid vote is always the highest-priority card that was offered.
 function Stage.VoteCards(priority)
 	local idle = Packs.FindNearestEnemy() == nil
 	local screenPick, screenOpen = CardScreen.Pick(priority, idle)
@@ -29,11 +31,6 @@ function Stage.VoteCards(priority)
 			Remotes.Fire("Raid_VoteCard", priority[i])
 		end
 	end
-
-	local pick = CardWatcher.Pick(priority)
-	if pick then
-		Remotes.Fire("Raid_VoteCard", pick)
-	end
 	return false
 end
 
@@ -46,8 +43,8 @@ function Stage.Run(raids)
 	while raids:IsRunning() do
 		if raids:IsValidPlace() then
 			if cfg.AutoStage then Stage.ReadyNext() end
-			local cardsOpen = cfg.AutoCard and Stage.VoteCards(cfg.CardPriority)
-			task.wait(cardsOpen and 0.5 or cfg.StageCycleInterval)
+			if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
+			task.wait(cfg.StageCycleInterval)
 		else
 			task.wait(1)
 		end

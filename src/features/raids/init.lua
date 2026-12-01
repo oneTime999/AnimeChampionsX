@@ -3,7 +3,6 @@ local Resolver = Import("src/game/EntityResolver")
 local Combat = Import("src/features/raids/Combat")
 local Stage = Import("src/features/raids/Stage")
 local Chest = Import("src/features/raids/Chest")
-local CardWatcher = Import("src/features/raids/CardWatcher")
 
 local Raids = {
 	Name = "Raids",
@@ -19,7 +18,6 @@ function Raids:Init(app)
 	self.App = app
 	if self:IsValidPlace() then
 		task.spawn(Resolver.Init)
-		task.spawn(CardWatcher.Init, app)
 	end
 	self:Start()
 end

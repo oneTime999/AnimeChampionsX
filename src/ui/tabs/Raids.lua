@@ -51,7 +51,7 @@ function RaidsTab:Build(win, app, Fluent)
 		return result
 	end
 
-	local order = cards:AddPriorityList("Raids_CardOrder", {
+	local order = cards:AddPriorityList("Raids_CardPriorityV2", {
 		Title = "Card priority",
 		Default = defaultOrder,
 	})

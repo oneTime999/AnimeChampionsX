@@ -47,7 +47,6 @@ src/
 │   │   ├── Config.lua      -- default values
 │   │   ├── Combat.lua      -- pack auto farm
 │   │   ├── Stage.lua       -- next stage, cards, retry
-│   │   ├── CardWatcher.lua -- reads offered cards from the server
 │   │   └── Chest.lua       -- auto collect chest
 │   └── webhook/
 │       ├── init.lua        -- result watchers + send logic

@@ -170,7 +170,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.0.1",
+	Version = "2.1.0",
 	Author = "onetime.999",
 }
 end
@@ -579,8 +579,10 @@ local NAMES = {
 	triage = "Triage",
 }
 
-local EXCLUDED_GUIS = { HUD = true, ResourcesGet = true, Inventory = true }
+local EXCLUDED_GUIS = { ResourcesGet = true, Inventory = true }
 local FULL_SCAN_INTERVAL = 3
+local BUSY_SCAN_INTERVAL = 10
+local SKIPPED_FRAMES = { Modifiers = true, Chips = true }
 
 local lookup = {}
 local cachedGui = nil
@@ -607,6 +609,9 @@ end
 local function isShown(gui, stop)
 	local current = gui
 	while current and current ~= stop do
+		if SKIPPED_FRAMES[current.Name] then
+			return false
+		end
 		if current:IsA("GuiObject") and not current.Visible then
 			return false
 		elseif current:IsA("CanvasGroup") and current.GroupTransparency > 0.9 then
@@ -646,7 +651,8 @@ function CardScreen.GetOffered(allowFullScan)
 		end
 	end
 
-	if not allowFullScan or os.clock() - lastFullScan < FULL_SCAN_INTERVAL then
+	local interval = allowFullScan and FULL_SCAN_INTERVAL or BUSY_SCAN_INTERVAL
+	if os.clock() - lastFullScan < interval then
 		return nil
 	end
 	lastFullScan = os.clock()
@@ -682,115 +688,6 @@ function CardScreen.Pick(priority, allowFullScan)
 end
 
 return CardScreen
-end
-
-modules["src/features/raids/CardWatcher"] = function(...)
-local Import = ...
-local Services = Import("src/core/Services")
-
-local CardWatcher = {
-	Offered = nil,
-	OfferedAt = 0,
-}
-
-local MAX_AGE = 20
-local hooked = setmetatable({}, { __mode = "k" })
-
-function CardWatcher.Normalize(id)
-	id = string.lower(tostring(id))
-	id = string.gsub(id, "^signature:", "")
-	id = string.gsub(id, "[%s%-]+", "_")
-	return id
-end
-
-local function isCardLike(value)
-	return type(value) == "string" and #value > 2 and #value < 48 and string.find(value, "^[%w_:%-%s]+$") ~= nil
-end
-
-local function collect(value, out, seen, depth)
-	if depth > 4 then
-		return
-	end
-	if isCardLike(value) then
-		if not seen[value] then
-			seen[value] = true
-			table.insert(out, value)
-		end
-	elseif type(value) == "table" then
-		for key, item in pairs(value) do
-			if type(item) == "table" then
-				collect(item, out, seen, depth + 1)
-			elseif isCardLike(item) and (type(key) == "number" or key == "id" or key == "Id" or key == "cardId" or key == "card") then
-				collect(item, out, seen, depth + 1)
-			elseif isCardLike(key) and (item == true or type(item) == "number") then
-				collect(key, out, seen, depth + 1)
-			end
-		end
-	end
-end
-
-local function onOffer(...)
-	local out, seen = {}, {}
-	for _, value in ipairs(table.pack(...)) do
-		collect(value, out, seen, 1)
-	end
-	if #out > 0 then
-		CardWatcher.Offered = out
-		CardWatcher.OfferedAt = os.clock()
-	end
-end
-
-local function tryHook(app, remote)
-	if hooked[remote] or not remote:IsA("RemoteEvent") then
-		return
-	end
-	local name = string.lower(remote.Name)
-	if not string.find(name, "card") or string.find(name, "vote") then
-		return
-	end
-	hooked[remote] = true
-	app:Connect(remote.OnClientEvent, onOffer)
-end
-
-function CardWatcher.Init(app)
-	local network = Services.ReplicatedStorage:FindFirstChild("Network")
-	if not network then
-		return
-	end
-	for _, child in ipairs(network:GetChildren()) do
-		tryHook(app, child)
-	end
-	app:Connect(network.ChildAdded, function(child)
-		tryHook(app, child)
-	end)
-end
-
-function CardWatcher.GetOffered()
-	if CardWatcher.Offered and os.clock() - CardWatcher.OfferedAt <= MAX_AGE then
-		return CardWatcher.Offered
-	end
-	return nil
-end
-
-function CardWatcher.Pick(priority)
-	local offered = CardWatcher.GetOffered()
-	if not offered then
-		return nil
-	end
-
-	local lookup = {}
-	for _, raw in ipairs(offered) do
-		lookup[CardWatcher.Normalize(raw)] = raw
-	end
-	for _, id in ipairs(priority) do
-		if lookup[CardWatcher.Normalize(id)] then
-			return id
-		end
-	end
-	return offered[1]
-end
-
-return CardWatcher
 end
 
 modules["src/features/raids/Chest"] = function(...)
@@ -1124,22 +1021,22 @@ return {
 
 	CardPriority = {
 		"second_wind",
+		"mend",
+		"triage",
+		"hold_the_line",
+		"grievous_wounds",
 		"giant_slayer",
 		"overload",
-		"quickcast",
-		"elemental_fury",
-		"killer_instinct",
 		"showdown",
-		"grievous_wounds",
-		"mend",
+		"killer_instinct",
+		"elemental_fury",
+		"behind_the_shield",
+		"quickcast",
 		"double_dose",
 		"no_respite",
-		"hold_the_line",
 		"shatter",
-		"deadeye",
 		"finisher",
-		"behind_the_shield",
-		"triage",
+		"deadeye",
 	},
 }
 end
@@ -1147,7 +1044,6 @@ end
 modules["src/features/raids/Stage"] = function(...)
 local Import = ...
 local Remotes = Import("src/core/Remotes")
-local CardWatcher = Import("src/features/raids/CardWatcher")
 local CardScreen = Import("src/features/raids/CardScreen")
 local Packs = Import("src/game/Packs")
 
@@ -1160,6 +1056,9 @@ function Stage.ReadyNext()
 	Remotes.Fire("Raid_ReadyNextStage")
 end
 
+-- Votes for the highest-priority card. When the card screen is readable, only the best
+-- card on screen is voted. Otherwise every card is voted from lowest to highest priority,
+-- so the last valid vote is always the highest-priority card that was offered.
 function Stage.VoteCards(priority)
 	local idle = Packs.FindNearestEnemy() == nil
 	local screenPick, screenOpen = CardScreen.Pick(priority, idle)
@@ -1176,11 +1075,6 @@ function Stage.VoteCards(priority)
 			Remotes.Fire("Raid_VoteCard", priority[i])
 		end
 	end
-
-	local pick = CardWatcher.Pick(priority)
-	if pick then
-		Remotes.Fire("Raid_VoteCard", pick)
-	end
 	return false
 end
 
@@ -1193,8 +1087,8 @@ function Stage.Run(raids)
 	while raids:IsRunning() do
 		if raids:IsValidPlace() then
 			if cfg.AutoStage then Stage.ReadyNext() end
-			local cardsOpen = cfg.AutoCard and Stage.VoteCards(cfg.CardPriority)
-			task.wait(cardsOpen and 0.5 or cfg.StageCycleInterval)
+			if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
+			task.wait(cfg.StageCycleInterval)
 		else
 			task.wait(1)
 		end
@@ -1226,7 +1120,6 @@ local Resolver = Import("src/game/EntityResolver")
 local Combat = Import("src/features/raids/Combat")
 local Stage = Import("src/features/raids/Stage")
 local Chest = Import("src/features/raids/Chest")
-local CardWatcher = Import("src/features/raids/CardWatcher")
 
 local Raids = {
 	Name = "Raids",
@@ -1242,7 +1135,6 @@ function Raids:Init(app)
 	self.App = app
 	if self:IsValidPlace() then
 		task.spawn(Resolver.Init)
-		task.spawn(CardWatcher.Init, app)
 	end
 	self:Start()
 end
@@ -3383,7 +3275,7 @@ function RaidsTab:Build(win, app, Fluent)
 		return result
 	end
 
-	local order = cards:AddPriorityList("Raids_CardOrder", {
+	local order = cards:AddPriorityList("Raids_CardPriorityV2", {
 		Title = "Card priority",
 		Default = defaultOrder,
 	})

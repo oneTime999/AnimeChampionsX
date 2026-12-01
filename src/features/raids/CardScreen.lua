@@ -23,8 +23,10 @@ local NAMES = {
 	triage = "Triage",
 }
 
-local EXCLUDED_GUIS = { HUD = true, ResourcesGet = true, Inventory = true }
+local EXCLUDED_GUIS = { ResourcesGet = true, Inventory = true }
 local FULL_SCAN_INTERVAL = 3
+local BUSY_SCAN_INTERVAL = 10
+local SKIPPED_FRAMES = { Modifiers = true, Chips = true }
 
 local lookup = {}
 local cachedGui = nil
@@ -51,6 +53,9 @@ end
 local function isShown(gui, stop)
 	local current = gui
 	while current and current ~= stop do
+		if SKIPPED_FRAMES[current.Name] then
+			return false
+		end
 		if current:IsA("GuiObject") and not current.Visible then
 			return false
 		elseif current:IsA("CanvasGroup") and current.GroupTransparency > 0.9 then
@@ -90,7 +95,8 @@ function CardScreen.GetOffered(allowFullScan)
 		end
 	end
 
-	if not allowFullScan or os.clock() - lastFullScan < FULL_SCAN_INTERVAL then
+	local interval = allowFullScan and FULL_SCAN_INTERVAL or BUSY_SCAN_INTERVAL
+	if os.clock() - lastFullScan < interval then
 		return nil
 	end
 	lastFullScan = os.clock()
