@@ -143,16 +143,11 @@ function Chest.Run(raids)
 			continue
 		end
 
-		if Packs.FindNearestEnemy() then
+		local enemiesAlive = Packs.FindNearestEnemy() ~= nil
+		if enemiesAlive then
 			fighting = true
 			endStartedAt = nil
-			chestSeenThisEnd = false
-			setPending(false)
-			task.wait(0.5)
-			continue
-		end
-
-		if fighting then
+		elseif fighting then
 			fighting = false
 			endStartedAt = os.clock()
 			chestSeenThisEnd = false
@@ -183,7 +178,8 @@ function Chest.Run(raids)
 		end
 
 		-- 3. Nothing left: hold retry briefly while the chest is expected to appear
-		local waitingForChest = endStartedAt ~= nil
+		local waitingForChest = not enemiesAlive
+			and endStartedAt ~= nil
 			and not chestSeenThisEnd
 			and cfg.AutoChest
 			and os.clock() - endStartedAt < cfg.ChestAppearWait
