@@ -10,6 +10,7 @@ local Stage = {}
 
 local FALLBACK_VOTE_INTERVAL = 3
 local lastFallbackVote = -math.huge
+local lastScreenPick = nil
 
 function Stage.ReadyNext()
 	Remotes.Fire("Raid_ReadyNextStage")
@@ -19,14 +20,18 @@ end
 -- card on screen is voted. Otherwise every card is voted from lowest to highest priority,
 -- so the last valid vote is always the highest-priority card that was offered.
 function Stage.VoteCards(priority)
-	local idle = Packs.FindNearestEnemy() == nil
-	local screenPick, screenOpen = CardScreen.Pick(priority, idle)
+	local screenPick, screenOpen = CardScreen.Pick(priority)
 	if screenOpen then
+		if screenPick ~= lastScreenPick then
+			lastScreenPick = screenPick
+			Log.Add("Card vote: %s", tostring(screenPick))
+		end
 		if screenPick then
 			Remotes.Fire("Raid_VoteCard", screenPick)
 		end
 		return true
 	end
+	lastScreenPick = nil
 
 	if os.clock() - lastFallbackVote >= FALLBACK_VOTE_INTERVAL then
 		lastFallbackVote = os.clock()
