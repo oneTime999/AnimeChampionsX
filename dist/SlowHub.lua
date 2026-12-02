@@ -20,6 +20,7 @@ App:Register("antiafk", Import("src/features/antiafk/init"))
 App:Register("rejoin", Import("src/features/rejoin/init"))
 App:Register("farm", Import("src/features/farm/init"))
 App:Register("summon", Import("src/features/summon/init"))
+App:Register("raidjoin", Import("src/features/raidjoin/init"))
 App:Register("raids", Import("src/features/raids/init"))
 App:Register("webhook", Import("src/features/webhook/init"))
 
@@ -173,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.4.1",
+	Version = "2.5.0",
 	Author = "onetime.999",
 }
 end
@@ -273,6 +274,7 @@ end
 modules["src/core/Places"] = function(...)
 return {
 	Raid = 79755351995296,
+	Lobby = 78266264678775,
 }
 end
 
@@ -608,6 +610,97 @@ function Farm:Stop()
 end
 
 return Farm
+end
+
+modules["src/features/raidjoin/Config"] = function(...)
+local Import = ...
+
+return {
+	PlaceId = Import("src/core/Places").Lobby,
+
+	AutoJoin = false,
+	Map = "curse_city",
+	Tier = 1,
+	MaxTier = 20,
+	Interval = 5,
+
+	Maps = {
+		{ Id = "curse_city", Label = "Curse City" },
+		{ Id = "marines", Label = "Marines" },
+	},
+}
+end
+
+modules["src/features/raidjoin/init"] = function(...)
+local Import = ...
+local Services = Import("src/core/Services")
+local Character = Import("src/core/Character")
+local Remotes = Import("src/core/Remotes")
+
+local RaidJoin = {
+	Name = "RaidJoin",
+	Config = Import("src/features/raidjoin/Config"),
+	_running = false,
+}
+
+local function portalPosition()
+	local maps = Services.Workspace:FindFirstChild("Maps")
+	local city = maps and maps:FindFirstChild("champion_city")
+	local geometry = city and city:FindFirstChild("Geometry")
+	local model = geometry and geometry:FindFirstChild("Model")
+	local raids = model and model:FindFirstChild("raids")
+	local portal = raids and raids:FindFirstChild("Portal")
+	if not portal then
+		return nil
+	end
+	if portal:IsA("BasePart") then
+		return portal.Position
+	end
+	local ok, pivot = pcall(portal.GetPivot, portal)
+	return ok and pivot.Position or nil
+end
+
+function RaidJoin:IsValidPlace()
+	return game.PlaceId == self.Config.PlaceId
+end
+
+function RaidJoin:IsRunning()
+	return self._running and self.App.Running
+end
+
+function RaidJoin:Join()
+	local cfg = self.Config
+	local position = portalPosition()
+	if position then
+		Character.TeleportTo(position, Vector3.new(0, 3, 0))
+		task.wait(1)
+	end
+	Remotes.Fire("Lobby_SetChosenChallenge", cfg.Map, cfg.Tier)
+	task.wait(0.5)
+	Remotes.Fire("Lobby_SetReady", true, 1)
+end
+
+function RaidJoin:Init(app)
+	self.App = app
+	if not self:IsValidPlace() then
+		return
+	end
+	self._running = true
+	task.spawn(function()
+		while self:IsRunning() do
+			if self.Config.AutoJoin then
+				pcall(self.Join, self)
+			end
+			task.wait(self.Config.Interval)
+		end
+	end)
+end
+
+function RaidJoin:Stop()
+	self._running = false
+end
+
+return RaidJoin
 end
 
 modules["src/features/raids/CardScreen"] = function(...)
@@ -3575,6 +3668,28 @@ function RaidsTab:Build(win, app, Fluent)
 	local raids = app:Get("raids")
 	local cfg = raids.Config
 	local tab = win:AddTab({ Title = "Raids", Icon = "swords" })
+
+	local join = app:Get("raidjoin")
+	if join then
+		local jcfg = join.Config
+		local joinSection = tab:AddSection("Auto Join")
+		local labels, idByLabel, labelById = {}, {}, {}
+		for _, map in ipairs(jcfg.Maps) do
+			table.insert(labels, map.Label)
+			idByLabel[map.Label] = map.Id
+			labelById[map.Id] = map.Label
+		end
+		joinSection:AddDropdown("Join_Map", { Title = "Map", Values = labels, Default = labelById[jcfg.Map] or labels[1] })
+			:OnChanged(function(label) jcfg.Map = idByLabel[label] or jcfg.Map end)
+		local tiers = {}
+		for i = 1, jcfg.MaxTier do
+			tiers[i] = tostring(i)
+		end
+		joinSection:AddDropdown("Join_Tier", { Title = "Tier", Values = tiers, Default = tostring(jcfg.Tier) })
+			:OnChanged(function(value) jcfg.Tier = tonumber(value) or jcfg.Tier end)
+		joinSection:AddToggle("Join_Auto", { Title = "Auto Join", Default = jcfg.AutoJoin })
+			:OnChanged(function(v) jcfg.AutoJoin = v end)
+	end
 
 	local farm = tab:AddSection("Farm")
 	farm:AddToggle("Raids_AutoFarm", { Title = "Auto Farm", Default = cfg.AutoFarm })

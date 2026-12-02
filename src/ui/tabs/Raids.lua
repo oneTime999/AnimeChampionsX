@@ -5,6 +5,28 @@ function RaidsTab:Build(win, app, Fluent)
 	local cfg = raids.Config
 	local tab = win:AddTab({ Title = "Raids", Icon = "swords" })
 
+	local join = app:Get("raidjoin")
+	if join then
+		local jcfg = join.Config
+		local joinSection = tab:AddSection("Auto Join")
+		local labels, idByLabel, labelById = {}, {}, {}
+		for _, map in ipairs(jcfg.Maps) do
+			table.insert(labels, map.Label)
+			idByLabel[map.Label] = map.Id
+			labelById[map.Id] = map.Label
+		end
+		joinSection:AddDropdown("Join_Map", { Title = "Map", Values = labels, Default = labelById[jcfg.Map] or labels[1] })
+			:OnChanged(function(label) jcfg.Map = idByLabel[label] or jcfg.Map end)
+		local tiers = {}
+		for i = 1, jcfg.MaxTier do
+			tiers[i] = tostring(i)
+		end
+		joinSection:AddDropdown("Join_Tier", { Title = "Tier", Values = tiers, Default = tostring(jcfg.Tier) })
+			:OnChanged(function(value) jcfg.Tier = tonumber(value) or jcfg.Tier end)
+		joinSection:AddToggle("Join_Auto", { Title = "Auto Join", Default = jcfg.AutoJoin })
+			:OnChanged(function(v) jcfg.AutoJoin = v end)
+	end
+
 	local farm = tab:AddSection("Farm")
 	farm:AddToggle("Raids_AutoFarm", { Title = "Auto Farm", Default = cfg.AutoFarm })
 		:OnChanged(function(v) cfg.AutoFarm = v end)
