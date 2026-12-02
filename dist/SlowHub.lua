@@ -173,7 +173,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.4.0",
+	Version = "2.4.1",
 	Author = "onetime.999",
 }
 end
@@ -1651,7 +1651,7 @@ local function formatAmount(value)
 end
 
 local function footer()
-	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":R>"
+	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":f>"
 end
 
 function Embed.Match(cfg, match, rewards, session, resources)

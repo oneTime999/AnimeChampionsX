@@ -67,7 +67,7 @@ local function formatAmount(value)
 end
 
 local function footer()
-	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":R>"
+	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":f>"
 end
 
 function Embed.Match(cfg, match, rewards, session, resources)
