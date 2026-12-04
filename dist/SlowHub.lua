@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.7.4",
+	Version = "2.7.5",
 	Author = "onetime.999",
 }
 end
@@ -1683,6 +1683,7 @@ return {
 		["stat lock"] = "<:statslock:1578527299769208862>",
 		["stat reroll"] = "<:statsrr:1578527222812385382>",
 		luck = "<:lucky:1578527384691282091>",
+		voucher = "<:vale:1578538835313299496>",
 		trait = "<:pooloka:1576004082919804958>",
 		gem = "<:dima:1576004271147720774>",
 		gold = "<:moeda:1576003972140105769>",
