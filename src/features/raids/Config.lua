@@ -9,6 +9,7 @@ return {
 	AutoRetry = true,
 	AutoChest = true,
 	AutoBigChest = true,
+	AutoTowerClaim = true,
 
 	NormalChestName = "World1Chest",
 	RareChestName = "World1ChestRare",

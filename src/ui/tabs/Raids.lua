@@ -58,6 +58,10 @@ function RaidsTab:Build(win, app, Fluent)
 		end,
 	})
 
+	local tower = tab:AddSection("Infinite Tower")
+	tower:AddToggle("Tower_AutoClaim", { Title = "Auto Claim Floor Rewards", Default = cfg.AutoTowerClaim })
+		:OnChanged(function(v) cfg.AutoTowerClaim = v end)
+
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })
 		:OnChanged(function(v) cfg.AutoStage = v end)

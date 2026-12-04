@@ -167,7 +167,7 @@ function Webhook:CheckRearm()
 end
 
 function Webhook:OnMatchEnd(hint, strong)
-	if not self:IsRunning() or not self.Armed then
+	if not self:IsRunning() or not self.Armed or MatchUI.IsTower() then
 		return
 	end
 

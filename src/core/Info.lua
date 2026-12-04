@@ -1,5 +1,5 @@
 return {
 	Name = "Slow Hub",
-	Version = "2.5.2",
+	Version = "2.6.0",
 	Author = "onetime.999",
 }

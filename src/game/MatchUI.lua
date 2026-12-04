@@ -76,6 +76,11 @@ function MatchUI.GetStageLabel()
 	return nil
 end
 
+function MatchUI.IsTower()
+	local label = MatchUI.GetStageLabel()
+	return label ~= nil and string.find(string.lower(label), "tower", 1, true) ~= nil
+end
+
 function MatchUI.IsDefeatShown()
 	local root = MatchUI.GetResultsRoot()
 	local shown = false

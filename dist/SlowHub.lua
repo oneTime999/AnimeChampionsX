@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.5.2",
+	Version = "2.6.0",
 	Author = "onetime.999",
 }
 end
@@ -951,7 +951,8 @@ local function runDismiss(raids)
 			openSince, lastClick, clicks = nil, 0, 0
 		end
 
-		if (cfg.AutoChest or cfg.AutoBigChest) and raids:IsValidPlace() and RewardsPopup.IsOpen() then
+		local wanted = MatchUI.IsTower() and cfg.AutoTowerClaim or (cfg.AutoChest or cfg.AutoBigChest)
+		if wanted and raids:IsValidPlace() and RewardsPopup.IsOpen() then
 			local now = os.clock()
 			openSince = openSince or now
 			if now - openSince >= cfg.DismissDelay and now - lastClick >= cfg.DismissRetry and clicks < cfg.DismissMaxClicks then
@@ -1045,7 +1046,12 @@ function Chest.Run(raids)
 	setState("fighting", "start")
 
 	while raids:IsRunning() do
-		if not raids:IsValidPlace() then
+		if not raids:IsValidPlace() or MatchUI.IsTower() then
+			if state ~= "fighting" then
+				startFighting("tower mode", false)
+			end
+			raids.ChestPending = false
+			raids.RetryAllowed = false
 			task.wait(1)
 			continue
 		end
@@ -1251,6 +1257,7 @@ return {
 	AutoRetry = true,
 	AutoChest = true,
 	AutoBigChest = true,
+	AutoTowerClaim = true,
 
 	NormalChestName = "World1Chest",
 	RareChestName = "World1ChestRare",
@@ -2344,7 +2351,7 @@ function Webhook:CheckRearm()
 end
 
 function Webhook:OnMatchEnd(hint, strong)
-	if not self:IsRunning() or not self.Armed then
+	if not self:IsRunning() or not self.Armed or MatchUI.IsTower() then
 		return
 	end
 
@@ -2909,6 +2916,11 @@ function MatchUI.GetStageLabel()
 		return current.Text
 	end
 	return nil
+end
+
+function MatchUI.IsTower()
+	local label = MatchUI.GetStageLabel()
+	return label ~= nil and string.find(string.lower(label), "tower", 1, true) ~= nil
 end
 
 function MatchUI.IsDefeatShown()
@@ -3722,6 +3734,10 @@ function RaidsTab:Build(win, app, Fluent)
 			})
 		end,
 	})
+
+	local tower = tab:AddSection("Infinite Tower")
+	tower:AddToggle("Tower_AutoClaim", { Title = "Auto Claim Floor Rewards", Default = cfg.AutoTowerClaim })
+		:OnChanged(function(v) cfg.AutoTowerClaim = v end)
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })
