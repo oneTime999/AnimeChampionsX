@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.7.3",
+	Version = "2.7.4",
 	Author = "onetime.999",
 }
 end
@@ -1666,6 +1666,7 @@ return {
 		Resources = "",
 		Reward = "▫️",
 		Test = "✅",
+		Tower = "<:towercoin:1578527859121721355>",
 	},
 
 	Resources = {
@@ -1678,6 +1679,10 @@ return {
 	RewardIcons = {
 		medal = "<:moedaraid1:1576004052079214682>",
 		key = "<:chave:1577355405598785588>",
+		["tower coin"] = "<:moedaraid2:1576071363297550446>",
+		["stat lock"] = "<:statslock:1578527299769208862>",
+		["stat reroll"] = "<:statsrr:1578527222812385382>",
+		luck = "<:lucky:1578527384691282091>",
 		trait = "<:pooloka:1576004082919804958>",
 		gem = "<:dima:1576004271147720774>",
 		gold = "<:moeda:1576003972140105769>",
@@ -1893,7 +1898,7 @@ function Embed.Tower(cfg, stats, rewards, lastFloor)
 		flags = COMPONENTS_V2,
 		components = {
 			container(COLOR_INFO, {
-				text("## 🗼 Infinite Tower - Floor " .. floor),
+				text("## " .. e.Tower .. " Infinite Tower - Floor " .. floor),
 				text(table.concat(runLines, "\n")),
 				separator(),
 				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),

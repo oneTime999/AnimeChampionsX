@@ -31,6 +31,7 @@ return {
 		Resources = "",
 		Reward = "▫️",
 		Test = "✅",
+		Tower = "<:towercoin:1578527859121721355>",
 	},
 
 	Resources = {
@@ -43,6 +44,10 @@ return {
 	RewardIcons = {
 		medal = "<:moedaraid1:1576004052079214682>",
 		key = "<:chave:1577355405598785588>",
+		["tower coin"] = "<:moedaraid2:1576071363297550446>",
+		["stat lock"] = "<:statslock:1578527299769208862>",
+		["stat reroll"] = "<:statsrr:1578527222812385382>",
+		luck = "<:lucky:1578527384691282091>",
 		trait = "<:pooloka:1576004082919804958>",
 		gem = "<:dima:1576004271147720774>",
 		gold = "<:moeda:1576003972140105769>",

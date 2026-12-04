@@ -205,7 +205,7 @@ function Embed.Tower(cfg, stats, rewards, lastFloor)
 		flags = COMPONENTS_V2,
 		components = {
 			container(COLOR_INFO, {
-				text("## 🗼 Infinite Tower - Floor " .. floor),
+				text("## " .. e.Tower .. " Infinite Tower - Floor " .. floor),
 				text(table.concat(runLines, "\n")),
 				separator(),
 				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
