@@ -11,5 +11,6 @@ return {
 		{ Id = "pirate", Label = "Pirate - Pirate Town" },
 		{ Id = "ninja", Label = "Ninja - Land of Ninjas" },
 		{ Id = "city", Label = "City - Curse City" },
+		{ Id = "ant", Label = "Ant" },
 	},
 }

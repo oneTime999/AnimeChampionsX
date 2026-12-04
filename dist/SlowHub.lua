@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.5.1",
+	Version = "2.5.2",
 	Author = "onetime.999",
 }
 end
@@ -1556,6 +1556,7 @@ return {
 		{ Id = "pirate", Label = "Pirate - Pirate Town" },
 		{ Id = "ninja", Label = "Ninja - Land of Ninjas" },
 		{ Id = "city", Label = "City - Curse City" },
+		{ Id = "ant", Label = "Ant" },
 	},
 }
 end
