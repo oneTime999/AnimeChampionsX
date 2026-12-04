@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.5.0",
+	Version = "2.5.1",
 	Author = "onetime.999",
 }
 end
@@ -1548,7 +1548,7 @@ return {
 	Banner = "alien",
 	Amount = 10,
 	MinAmount = 1,
-	MaxAmount = 20,
+	MaxAmount = 30,
 	Interval = 1,
 
 	Banners = {

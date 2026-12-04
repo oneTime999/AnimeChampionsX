@@ -3,7 +3,7 @@ return {
 	Banner = "alien",
 	Amount = 10,
 	MinAmount = 1,
-	MaxAmount = 20,
+	MaxAmount = 30,
 	Interval = 1,
 
 	Banners = {
