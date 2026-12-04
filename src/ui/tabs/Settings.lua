@@ -8,7 +8,7 @@ function SettingsTab:Build(win, app, Fluent)
 
 	if InterfaceManager then
 		InterfaceManager:SetLibrary(Fluent)
-		InterfaceManager:SetFolder(folder)
+		InterfaceManager:SetFolder(folder .. "/interface")
 		InterfaceManager:BuildInterfaceSection(tab)
 	end
 

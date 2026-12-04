@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.7.5",
+	Version = "2.8.0",
 	Author = "onetime.999",
 }
 end
@@ -3662,12 +3662,15 @@ local TABS = {
 	"src/ui/tabs/Main",
 	"src/ui/tabs/Summon",
 	"src/ui/tabs/Raids",
+	"src/ui/tabs/Cards",
 	"src/ui/tabs/Tower",
 	"src/ui/tabs/Webhook",
 	"src/ui/tabs/Settings",
 }
 
 function Window:Build(app)
+	local UserInputService = game:GetService("UserInputService")
+	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	local Fluent
 	for attempt = 1, 3 do
 		local ok, result = pcall(function()
@@ -3687,8 +3690,8 @@ function Window:Build(app)
 	local win = Fluent:CreateWindow({
 		Title = Info.Name,
 		SubTitle = "v" .. Info.Version .. " | by " .. Info.Author,
-		TabWidth = 160,
-		Size = UDim2.fromOffset(560, 420),
+		TabWidth = isMobile and 120 or 160,
+		Size = isMobile and UDim2.fromOffset(470, 300) or UDim2.fromOffset(560, 420),
 		Acrylic = false,
 		Theme = "Dark",
 		MinimizeKey = Enum.KeyCode.LeftControl,
@@ -3718,6 +3721,86 @@ function Window:Build(app)
 end
 
 return Window
+end
+
+modules["src/ui/tabs/Cards"] = function(...)
+local CardsTab = {}
+
+local function formatCard(id)
+	local words = {}
+	for word in string.gmatch(tostring(id), "[^_]+") do
+		table.insert(words, string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2))
+	end
+	return table.concat(words, " ")
+end
+
+function CardsTab:Build(win, app, Fluent)
+	local raids = app:Get("raids")
+	if not raids then
+		return
+	end
+	local cfg = raids.Config
+	local tab = win:AddTab({ Title = "Cards", Icon = "copy" })
+
+	local cards = tab:AddSection("Card Vote")
+	cards:AddToggle("Raids_AutoCard", { Title = "Auto Vote Card", Default = cfg.AutoCard })
+		:OnChanged(function(v) cfg.AutoCard = v end)
+
+	local defaultOrder = table.clone(cfg.CardPriority)
+
+	local function withDefaults(list)
+		local result, seen = {}, {}
+		for _, id in ipairs(list) do
+			local key = string.lower(id)
+			if id ~= "" and not seen[key] then
+				seen[key] = true
+				table.insert(result, id)
+			end
+		end
+		for _, id in ipairs(defaultOrder) do
+			if not seen[string.lower(id)] then
+				table.insert(result, id)
+			end
+		end
+		return result
+	end
+
+	local order = cards:AddPriorityList("Raids_CardPriorityV2", {
+		Title = "Card priority",
+		Default = defaultOrder,
+		Format = formatCard,
+	})
+	order:OnChanged(function(list)
+		cfg.CardPriority = withDefaults(list)
+	end)
+
+	cards:AddInput("Raids_CardAdd", {
+		Title = "Add card ID",
+		Placeholder = "card_id",
+		Default = "",
+		Finished = true,
+	}):OnChanged(function(text)
+		local id = string.match(text or "", "^%s*(.-)%s*$")
+		if id == "" then
+			return
+		end
+		pcall(function()
+			app.Import("src/features/raids/CardScreen").Register(id)
+		end)
+		local list = table.clone(order.Value)
+		table.insert(list, id)
+		order:SetValue(withDefaults(list))
+	end)
+
+	cards:AddButton({
+		Title = "Reset order",
+		Callback = function()
+			order:SetValue(defaultOrder)
+		end,
+	})
+end
+
+return CardsTab
 end
 
 modules["src/ui/tabs/Main"] = function(...)
@@ -3946,63 +4029,6 @@ function RaidsTab:Build(win, app, Fluent)
 	stage:AddToggle("Raids_AutoRetry", { Title = "Auto Retry", Default = cfg.AutoRetry })
 		:OnChanged(function(v) cfg.AutoRetry = v end)
 
-	local cards = tab:AddSection("Cards")
-	cards:AddToggle("Raids_AutoCard", { Title = "Auto Vote Card", Default = cfg.AutoCard })
-		:OnChanged(function(v) cfg.AutoCard = v end)
-
-	local defaultOrder = table.clone(cfg.CardPriority)
-
-	local function withDefaults(list)
-		local result, seen = {}, {}
-		for _, id in ipairs(list) do
-			local key = string.lower(id)
-			if id ~= "" and not seen[key] then
-				seen[key] = true
-				table.insert(result, id)
-			end
-		end
-		for _, id in ipairs(defaultOrder) do
-			if not seen[string.lower(id)] then
-				table.insert(result, id)
-			end
-		end
-		return result
-	end
-
-	local order = cards:AddPriorityList("Raids_CardPriorityV2", {
-		Title = "Card priority",
-		Default = defaultOrder,
-	})
-	order:OnChanged(function(list)
-		cfg.CardPriority = withDefaults(list)
-	end)
-
-	cards:AddInput("Raids_CardAdd", {
-		Title = "Add card ID",
-		Placeholder = "card_id",
-		Default = "",
-		Finished = true,
-	}):OnChanged(function(text)
-		local id = string.match(text or "", "^%s*(.-)%s*$")
-		if id == "" then
-			return
-		end
-		pcall(function()
-			app.Import("src/features/raids/CardScreen").Register(id)
-		end)
-		local list = table.clone(order.Value)
-		table.insert(list, id)
-		order:SetValue(withDefaults(list))
-	end)
-
-	cards:AddButton({
-		Title = "Reset order",
-		Callback = function()
-			order:SetValue(defaultOrder)
-		end,
-	})
-
-
 end
 
 return RaidsTab
@@ -4019,7 +4045,7 @@ function SettingsTab:Build(win, app, Fluent)
 
 	if InterfaceManager then
 		InterfaceManager:SetLibrary(Fluent)
-		InterfaceManager:SetFolder(folder)
+		InterfaceManager:SetFolder(folder .. "/interface")
 		InterfaceManager:BuildInterfaceSection(tab)
 	end
 
