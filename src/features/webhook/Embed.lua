@@ -176,6 +176,48 @@ function Embed.Status(cfg, resources, uptime)
 	}
 end
 
+function Embed.Tower(cfg, stats, rewards, lastFloor)
+	local e = cfg.Emojis
+	local floor = stats["Floor Reached"] or tostring(lastFloor)
+
+	local rewardLines = {}
+	for _, reward in ipairs(rewards) do
+		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, reward.Name), reward.Name, formatAmount(reward.Amount))))
+	end
+	if #rewardLines == 0 then
+		rewardLines[1] = line(e, "No rewards counted")
+	end
+
+	local runLines = {
+		"-# Run",
+		line(e, string.format("**Floor Reached** %s", floor)),
+		line(e, string.format("**Time** %s %s", e.Duration, stats["Time"] or "?")),
+	}
+	if stats["Enemies Defeated"] then
+		table.insert(runLines, line(e, "**Enemies Defeated** " .. stats["Enemies Defeated"]))
+	end
+	if stats["Damage Dealt"] then
+		table.insert(runLines, line(e, "**Damage Dealt** " .. stats["Damage Dealt"]))
+	end
+
+	return {
+		username = cfg.Username,
+		flags = COMPONENTS_V2,
+		components = {
+			container(COLOR_INFO, {
+				text("## 🗼 Infinite Tower - Floor " .. floor),
+				text(table.concat(runLines, "\n")),
+				separator(),
+				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
+				separator(),
+				text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
+				separator(),
+				text(footer()),
+			}),
+		},
+	}
+end
+
 function Embed.Test(cfg)
 	return {
 		username = cfg.Username,

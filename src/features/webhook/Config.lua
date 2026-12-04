@@ -8,6 +8,7 @@ return {
 	Username = "Slow Hub",
 	SendOnVictory = true,
 	SendOnDefeat = true,
+	SendTower = true,
 	StatusEnabled = true,
 	StatusInterval = 600,
 	StatusResources = {

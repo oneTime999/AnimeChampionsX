@@ -25,6 +25,8 @@ function WebhookTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.SendOnVictory = v end)
 	filters:AddToggle("Webhook_OnDefeat", { Title = "Defeat", Default = cfg.SendOnDefeat })
 		:OnChanged(function(v) cfg.SendOnDefeat = v end)
+	filters:AddToggle("Webhook_Tower", { Title = "Infinite Tower runs", Default = cfg.SendTower })
+		:OnChanged(function(v) cfg.SendTower = v end)
 
 	local status = tab:AddSection("Status Updates")
 	status:AddToggle("Webhook_Status", {

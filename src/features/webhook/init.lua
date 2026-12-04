@@ -5,6 +5,7 @@ local MatchUI = Import("src/game/MatchUI")
 local Tracker = Import("src/features/webhook/Tracker")
 local Embed = Import("src/features/webhook/Embed")
 local Rewards = Import("src/features/webhook/Rewards")
+local Tower = Import("src/features/webhook/Tower")
 local Inventory = Import("src/game/Inventory")
 local RewardsPopup = Import("src/game/RewardsPopup")
 local Log = Import("src/core/Log")
@@ -132,6 +133,14 @@ function Webhook:_statusLoop()
 		end
 		task.wait(1)
 	end
+end
+
+function Webhook:SendTower(stats, rewards, lastFloor)
+	local cfg = self.Config
+	if not cfg.Enabled or not cfg.SendTower or cfg.Url == "" or not Http.IsSupported() then
+		return false
+	end
+	return self:Post(Embed.Tower(cfg, stats, rewards, lastFloor))
 end
 
 function Webhook:SendTest()
@@ -354,6 +363,9 @@ function Webhook:Init(app)
 		return
 	end
 	self._running = true
+	task.spawn(function()
+		pcall(Tower.Run, self)
+	end)
 
 	Tracker.OnNewMatch = function()
 		self:OnNewMatch()
