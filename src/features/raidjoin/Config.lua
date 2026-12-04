@@ -12,5 +12,6 @@ return {
 	Maps = {
 		{ Id = "curse_city", Label = "Curse City" },
 		{ Id = "marines", Label = "Marines" },
+		{ Id = "fire_clan", Label = "Fire Clan" },
 	},
 }

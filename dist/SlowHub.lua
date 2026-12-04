@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.7.1",
+	Version = "2.7.2",
 	Author = "onetime.999",
 }
 end
@@ -627,6 +627,7 @@ return {
 	Maps = {
 		{ Id = "curse_city", Label = "Curse City" },
 		{ Id = "marines", Label = "Marines" },
+		{ Id = "fire_clan", Label = "Fire Clan" },
 	},
 }
 end
