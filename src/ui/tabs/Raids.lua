@@ -29,7 +29,13 @@ function RaidsTab:Build(win, app, Fluent)
 
 	local farm = tab:AddSection("Farm")
 	farm:AddToggle("Raids_AutoFarm", { Title = "Auto Farm", Default = cfg.AutoFarm })
-		:OnChanged(function(v) cfg.AutoFarm = v end)
+		:OnChanged(function(v)
+			cfg.AutoFarm = v
+			local option = Fluent.Options and Fluent.Options.Tower_AutoFarm
+			if option and option.Value ~= v then
+				option:SetValue(v)
+			end
+		end)
 	farm:AddToggle("Raids_AutoChest", { Title = "Auto Collect Chest", Default = cfg.AutoChest })
 		:OnChanged(function(v) cfg.AutoChest = v end)
 	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
@@ -57,10 +63,6 @@ function RaidsTab:Build(win, app, Fluent)
 			})
 		end,
 	})
-
-	local tower = tab:AddSection("Infinite Tower")
-	tower:AddToggle("Tower_AutoClaim", { Title = "Auto Claim Floor Rewards", Default = cfg.AutoTowerClaim })
-		:OnChanged(function(v) cfg.AutoTowerClaim = v end)
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })

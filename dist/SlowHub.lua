@@ -174,7 +174,7 @@ end
 modules["src/core/Info"] = function(...)
 return {
 	Name = "Slow Hub",
-	Version = "2.7.0",
+	Version = "2.7.1",
 	Author = "onetime.999",
 }
 end
@@ -3654,6 +3654,7 @@ local TABS = {
 	"src/ui/tabs/Main",
 	"src/ui/tabs/Summon",
 	"src/ui/tabs/Raids",
+	"src/ui/tabs/Tower",
 	"src/ui/tabs/Webhook",
 	"src/ui/tabs/Settings",
 }
@@ -3896,7 +3897,13 @@ function RaidsTab:Build(win, app, Fluent)
 
 	local farm = tab:AddSection("Farm")
 	farm:AddToggle("Raids_AutoFarm", { Title = "Auto Farm", Default = cfg.AutoFarm })
-		:OnChanged(function(v) cfg.AutoFarm = v end)
+		:OnChanged(function(v)
+			cfg.AutoFarm = v
+			local option = Fluent.Options and Fluent.Options.Tower_AutoFarm
+			if option and option.Value ~= v then
+				option:SetValue(v)
+			end
+		end)
 	farm:AddToggle("Raids_AutoChest", { Title = "Auto Collect Chest", Default = cfg.AutoChest })
 		:OnChanged(function(v) cfg.AutoChest = v end)
 	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
@@ -3924,10 +3931,6 @@ function RaidsTab:Build(win, app, Fluent)
 			})
 		end,
 	})
-
-	local tower = tab:AddSection("Infinite Tower")
-	tower:AddToggle("Tower_AutoClaim", { Title = "Auto Claim Floor Rewards", Default = cfg.AutoTowerClaim })
-		:OnChanged(function(v) cfg.AutoTowerClaim = v end)
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })
@@ -4080,6 +4083,48 @@ end
 return SummonTab
 end
 
+modules["src/ui/tabs/Tower"] = function(...)
+local TowerTab = {}
+
+function TowerTab:Build(win, app, Fluent)
+	local raids = app:Get("raids")
+	if not raids then
+		return
+	end
+	local cfg = raids.Config
+
+	local tab = win:AddTab({ Title = "Tower", Icon = "layers" })
+	local section = tab:AddSection("Infinite Tower")
+
+	section:AddToggle("Tower_AutoFarm", { Title = "Auto Farm", Default = cfg.AutoFarm })
+		:OnChanged(function(v)
+			cfg.AutoFarm = v
+			local option = Fluent.Options and Fluent.Options.Raids_AutoFarm
+			if option and option.Value ~= v then
+				option:SetValue(v)
+			end
+		end)
+
+	section:AddToggle("Tower_AutoClaim", { Title = "Auto Claim Floor Rewards", Default = cfg.AutoTowerClaim })
+		:OnChanged(function(v) cfg.AutoTowerClaim = v end)
+
+	local webhook = app:Get("webhook")
+	if webhook then
+		local wcfg = webhook.Config
+		section:AddToggle("Tower_Webhook", { Title = "Send Run Summary to Webhook", Default = wcfg.SendTower })
+			:OnChanged(function(v)
+				wcfg.SendTower = v
+				local option = Fluent.Options and Fluent.Options.Webhook_Tower
+				if option and option.Value ~= v then
+					option:SetValue(v)
+				end
+			end)
+	end
+end
+
+return TowerTab
+end
+
 modules["src/ui/tabs/Webhook"] = function(...)
 local WebhookTab = {}
 
@@ -4109,7 +4154,13 @@ function WebhookTab:Build(win, app, Fluent)
 	filters:AddToggle("Webhook_OnDefeat", { Title = "Defeat", Default = cfg.SendOnDefeat })
 		:OnChanged(function(v) cfg.SendOnDefeat = v end)
 	filters:AddToggle("Webhook_Tower", { Title = "Infinite Tower runs", Default = cfg.SendTower })
-		:OnChanged(function(v) cfg.SendTower = v end)
+		:OnChanged(function(v)
+			cfg.SendTower = v
+			local option = Fluent.Options and Fluent.Options.Tower_Webhook
+			if option and option.Value ~= v then
+				option:SetValue(v)
+			end
+		end)
 
 	local status = tab:AddSection("Status Updates")
 	status:AddToggle("Webhook_Status", {
