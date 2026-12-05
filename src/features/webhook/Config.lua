@@ -15,8 +15,6 @@ return {
 		{ Key = "gold", Label = "Gold" },
 		{ Key = "gems", Label = "Gems" },
 	},
-	SendDelay = 1,
-	RewardsWait = 3,
 	FallbackTimeout = 120,
 
 	Emojis = {

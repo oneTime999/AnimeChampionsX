@@ -103,6 +103,15 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.0",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Raid webhook uses the game's run summary: rewards match the Raid Completed screen (chests included)",
+			"Raid webhook shows Wins left, damage, healing, enemies, clear time and MVPs",
+			"Resources in the webhook are read from the player data",
+		},
+	},
+	{
 		Version = "2.15.0",
 		Date = "Dec 5, 2026",
 		Changes = {
@@ -337,7 +346,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.15.0",
+	Version = "2.16.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -2177,9 +2186,6 @@ function Raids:Start()
 	task.spawn(Dismiss.Run, self)
 end
 
--- Kept for the webhook: the retry is decided by the raid flow itself
-function Raids:RequestRetry() end
-
 function Raids:Stop()
 	self._running = false
 end
@@ -2998,8 +3004,6 @@ return {
 		{ Key = "gold", Label = "Gold" },
 		{ Key = "gems", Label = "Gems" },
 	},
-	SendDelay = 1,
-	RewardsWait = 3,
 	FallbackTimeout = 120,
 
 	Emojis = {
@@ -3112,54 +3116,74 @@ local function footer()
 	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":f>"
 end
 
-function Embed.Match(cfg, match, rewards, session, resources)
+local STAT_LINES = {
+	{ Key = "damageDealt", Label = "Damage Dealt" },
+	{ Key = "damageTaken", Label = "Damage Taken" },
+	{ Key = "healingDone", Label = "Healing Done" },
+	{ Key = "enemiesDefeated", Label = "Enemies Defeated" },
+}
+
+function Embed.Match(cfg, match, session, resources)
 	local e = cfg.Emojis
 	local isWin = match.Outcome == "VICTORY"
-	local map = match.MapAndTier ~= "" and match.MapAndTier or string.format("%s (%s)", match.MapId, match.GamemodeId)
 
 	local total = session.Wins + session.Losses
 	local winRate = total > 0 and math.floor(session.Wins / total * 100 + 0.5) or 0
 
-	local merged, order = {}, {}
-	for _, reward in ipairs(rewards) do
-		local name = reward.Name or "Unknown"
-		local amount = tonumber((string.gsub(reward.Count or "x1", "[^%d]", ""))) or 1
-		if not merged[name] then
-			merged[name] = 0
-			table.insert(order, name)
+	local runLines = { "-# Run" }
+	if match.Duration then
+		table.insert(runLines, line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(match.Duration))))
+	end
+	if match.WinsLeft then
+		table.insert(runLines, line(e, string.format("**Wins left** %s", match.WinsLeft)))
+	end
+	table.insert(runLines, line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, winRate)))
+
+	local children = {
+		text("## " .. (isWin and e.Victory .. " Victory" or e.Defeat .. " Defeat")),
+		text("-# Raid\n" .. INDENT .. "**" .. match.Map .. "**"),
+		separator(),
+		text(table.concat(runLines, "\n")),
+		separator(),
+	}
+
+	if match.Stats then
+		local statLines = { "-# Stats" }
+		for _, stat in ipairs(STAT_LINES) do
+			local value = tonumber(match.Stats[stat.Key])
+			if value then
+				table.insert(statLines, line(e, string.format("**%s** %s", stat.Label, formatAmount(value))))
+			end
 		end
-		merged[name] += amount
+		for _, mvp in ipairs(match.Mvps or {}) do
+			table.insert(statLines, line(e, string.format("**%s MVP** %s · %s", mvp.Label, mvp.Name, formatAmount(mvp.Value))))
+		end
+		if #statLines > 1 then
+			table.insert(children, text(table.concat(statLines, "\n")))
+			table.insert(children, separator())
+		end
 	end
 
+	table.insert(children, text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))))
+	table.insert(children, separator())
+
 	local rewardLines = {}
-	for _, name in ipairs(order) do
-		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, name), name, groupDigits(merged[name]))))
+	for _, reward in ipairs(match.Rewards or {}) do
+		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, reward.Name), reward.Name, groupDigits(reward.Amount))))
 	end
 	if #rewardLines == 0 then
-		rewardLines[1] = line(e, "No items shown")
+		rewardLines[1] = line(e, "No rewards")
 	end
+	if match.Note and match.Note ~= "" then
+		table.insert(rewardLines, "-# " .. match.Note)
+	end
+	table.insert(children, text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)))
+	table.insert(children, separator())
 
 	local resourceLines = {}
 	for _, resource in ipairs(resources or {}) do
 		table.insert(resourceLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, resource.Label), resource.Label, formatAmount(resource.Amount))))
 	end
-
-	local children = {
-		text("## " .. (isWin and e.Victory .. " Victory" or e.Defeat .. " Defeat")),
-		text("-# Raid\n" .. INDENT .. "**" .. map .. "**"),
-		separator(),
-		text(table.concat({
-			"-# Run",
-			line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(match.Duration))),
-			line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, winRate)),
-		}, "\n")),
-		separator(),
-		text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
-		separator(),
-		text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
-		separator(),
-	}
-
 	if #resourceLines > 0 then
 		local header = "-# Resources" .. (e.Resources ~= "" and " " .. e.Resources or "")
 		table.insert(children, text(clip(header .. "\n" .. table.concat(resourceLines, "\n"), 3800)))
@@ -3276,148 +3300,6 @@ function Embed.Test(cfg)
 end
 
 return Embed
-end
-
-modules["src/features/webhook/Rewards"] = function(...)
-local Import = ...
-local Services = Import("src/core/Services")
-
-local Rewards = {
-	OnSlotFilled = nil,
-}
-
-local SLOT_PATTERN = "^ResourceSlot_%d+"
-
-local captured = {}
-local sequence = 0
-local hooked = setmetatable({}, { __mode = "k" })
-
-local function findSlot(inst, stop)
-	local current = inst
-	while current and current ~= stop do
-		if string.find(current.Name, SLOT_PATTERN) then
-			return current
-		end
-		current = current.Parent
-	end
-	return nil
-end
-
-local archived = {}
-local REUSE_GAP = 3
-
-local function newEntry(slot)
-	sequence += 1
-	return {
-		Order = (tonumber(string.match(slot.Name, "%d+")) or 999) + sequence * 1000,
-		UpdatedAt = os.clock(),
-	}
-end
-
-local function register(slot)
-	local entry = captured[slot]
-	if not entry then
-		entry = newEntry(slot)
-		captured[slot] = entry
-	elseif entry.Name and os.clock() - entry.UpdatedAt > REUSE_GAP then
-		-- the same slot is being reused by a later popup (second chest): keep the old reward
-		table.insert(archived, { Name = entry.Name, Count = entry.Count, Order = entry.Order })
-		entry = newEntry(slot)
-		captured[slot] = entry
-	end
-
-	local nameLabel = slot:FindFirstChild("ResourceName", true)
-	if nameLabel and nameLabel:IsA("TextLabel") and nameLabel.Text ~= "" then
-		entry.Name = nameLabel.Text
-	end
-
-	local countLabel = slot:FindFirstChild("CountBadgeLabel", true)
-	if countLabel and countLabel:IsA("TextLabel") and countLabel.Text ~= "" then
-		entry.Count = countLabel.Text
-	end
-	entry.UpdatedAt = os.clock()
-
-	if entry.Name and Rewards.OnSlotFilled then
-		task.spawn(Rewards.OnSlotFilled)
-	end
-end
-
-local function hook(app, resGui)
-	if hooked[resGui] then
-		return
-	end
-	hooked[resGui] = true
-
-	local function onDescendant(desc)
-		if not app.Running then
-			return
-		end
-		if string.find(desc.Name, SLOT_PATTERN) then
-			register(desc)
-		elseif (desc.Name == "ResourceName" or desc.Name == "CountBadgeLabel") and desc:IsA("TextLabel") then
-			local slot = findSlot(desc, resGui)
-			if slot then
-				register(slot)
-				desc:GetPropertyChangedSignal("Text"):Connect(function()
-					if app.Running then
-						register(slot)
-					end
-				end)
-			end
-		end
-	end
-
-	for _, desc in ipairs(resGui:GetDescendants()) do
-		onDescendant(desc)
-	end
-	app:Connect(resGui.DescendantAdded, onDescendant)
-end
-
-function Rewards.Init(app)
-	local gui = Services.LocalPlayer:WaitForChild("PlayerGui")
-	local existing = gui:FindFirstChild("ResourcesGet")
-	if existing then
-		hook(app, existing)
-	end
-	app:Connect(gui.ChildAdded, function(child)
-		if child.Name == "ResourcesGet" then
-			hook(app, child)
-		end
-	end)
-end
-
-function Rewards.Count()
-	local total = #archived
-	for _, entry in pairs(captured) do
-		if entry.Name then
-			total += 1
-		end
-	end
-	return total
-end
-
-function Rewards.Get()
-	local list = {}
-	for _, entry in ipairs(archived) do
-		table.insert(list, entry)
-	end
-	for _, entry in pairs(captured) do
-		if entry.Name then
-			table.insert(list, entry)
-		end
-	end
-	table.sort(list, function(a, b)
-		return a.Order < b.Order
-	end)
-	return list
-end
-
-function Rewards.Clear()
-	table.clear(captured)
-	table.clear(archived)
-end
-
-return Rewards
 end
 
 modules["src/features/webhook/Tower"] = function(...)
@@ -3555,199 +3437,57 @@ end
 return Tower
 end
 
-modules["src/features/webhook/Tracker"] = function(...)
-local Import = ...
-local Services = Import("src/core/Services")
-local MatchUI = Import("src/game/MatchUI")
-
-local Workspace = Services.Workspace
-
-local Tracker = {
-	OnNewMatch = nil,
-}
-
-function Tracker.NewState()
-	return {
-		StartClock = os.clock(),
-		AreaCurrent = 0,
-		TimerSeconds = nil,
-		GamemodeId = "N/A",
-		MapId = "N/A",
-		Wins = 0,
-		Losses = 0,
-	}
-end
-
-function Tracker.ResetMatch(state)
-	state.StartClock = os.clock()
-end
-
-local function getPillText(stats, name)
-	local frame = stats:FindFirstChild(name)
-	local pill = frame and frame:FindFirstChild("Pill")
-	local info = pill and pill:FindFirstChild("Info")
-	local value = info and info:FindFirstChild("Value")
-	if value and value:IsA("TextLabel") then
-		return value.Text
-	end
-	return nil
-end
-
-function Tracker.UpdateHud(state)
-	local gamemode = Workspace:GetAttribute("GamemodeId")
-	local map = Workspace:GetAttribute("MapId")
-	if gamemode ~= nil then state.GamemodeId = tostring(gamemode) end
-	if map ~= nil then state.MapId = tostring(map) end
-
-	local gui = MatchUI.GetPlayerGui()
-	local hud = gui and gui:FindFirstChild("HUD")
-	local stageHud = hud and hud:FindFirstChild("StageGameplayHUD")
-	local content = stageHud and stageHud:FindFirstChild("Content")
-	local header = content and content:FindFirstChild("Header")
-	local stats = header and header:FindFirstChild("Stats")
-	if not stats then
-		return
-	end
-
-	local newMatch = false
-
-	local areas = getPillText(stats, "Areas")
-	local current = areas and tonumber(string.match(areas, "(%d+)%s*/"))
-	if current then
-		if current == 1 and state.AreaCurrent > 1 then
-			newMatch = true
-		end
-		state.AreaCurrent = current
-	end
-
-	local timer = getPillText(stats, "Timer")
-	local minutes, seconds = timer and string.match(timer, "(%d+):(%d+)")
-	if minutes then
-		local total = tonumber(minutes) * 60 + tonumber(seconds)
-		if state.TimerSeconds and total > state.TimerSeconds + 5 then
-			newMatch = true
-		end
-		state.TimerSeconds = total
-	end
-
-	if newMatch and Tracker.OnNewMatch then
-		task.spawn(Tracker.OnNewMatch)
-	end
-end
-
-function Tracker.ReadResults()
-	local info = {
-		Outcome = nil,
-		MapAndTier = "",
-	}
-
-	local root = MatchUI.GetResultsRoot()
-	if not root then
-		return info
-	end
-
-	local matchFrame = root:FindFirstChild("MatchResults")
-	local victory = root:FindFirstChild("VictoryBanner")
-	local loss = root:FindFirstChild("LossBanner")
-	local headerTitle = ""
-
-	pcall(function()
-		headerTitle = matchFrame.FadeGroup.Window.Header.WindowHeader_TitleLabel.Text
-	end)
-
-	pcall(function()
-		local title = victory.Text.ClipFrame.FadeGroup.Content.Title.Text
-		if title ~= "" then
-			info.MapAndTier = title
-		end
-	end)
-	if info.MapAndTier == "" then
-		pcall(function()
-			local title = loss.ClipFrame.FadeGroup.Content.Content.Title.Text
-			if title ~= "" then
-				info.MapAndTier = title
-			end
-		end)
-	end
-
-	pcall(function()
-		if victory.Text.ClipFrame.FadeGroup.GroupTransparency < 0.85 then
-			info.Outcome = "VICTORY"
-		end
-	end)
-	if not info.Outcome then
-		pcall(function()
-			if loss.ClipFrame.FadeGroup.GroupTransparency < 0.85 then
-				info.Outcome = "DEFEAT"
-			end
-		end)
-	end
-
-	if not info.Outcome and matchFrame and matchFrame.Visible and headerTitle ~= "" then
-		local lower = string.lower(headerTitle)
-		if string.find(lower, "lost") or string.find(lower, "defeat") or string.find(lower, "fail") or string.find(lower, "time") then
-			info.Outcome = "DEFEAT"
-		else
-			info.Outcome = "VICTORY"
-		end
-	end
-
-	return info
-end
-
-function Tracker.ParseOutcome(data)
-	local raw
-	if type(data) == "table" then
-		raw = string.lower(tostring(data.outcome or data.result or data.status or data.victory or ""))
-		if raw == "true" then return "VICTORY" end
-		if raw == "false" then return "DEFEAT" end
-	else
-		raw = string.lower(tostring(data))
-	end
-	if string.find(raw, "win") or string.find(raw, "vic") then
-		return "VICTORY"
-	elseif string.find(raw, "los") or string.find(raw, "def") then
-		return "DEFEAT"
-	end
-	return nil
-end
-
-return Tracker
-end
-
 modules["src/features/webhook/init"] = function(...)
 local Import = ...
 local Services = Import("src/core/Services")
 local Http = Import("src/core/Http")
+local Store = Import("src/core/Store")
 local MatchUI = Import("src/game/MatchUI")
-local Tracker = Import("src/features/webhook/Tracker")
-local Embed = Import("src/features/webhook/Embed")
-local Rewards = Import("src/features/webhook/Rewards")
-local Tower = Import("src/features/webhook/Tower")
+local RaidEvents = Import("src/game/RaidEvents")
+local PlayerData = Import("src/game/PlayerData")
 local Inventory = Import("src/game/Inventory")
-local RewardsPopup = Import("src/game/RewardsPopup")
+local Embed = Import("src/features/webhook/Embed")
+local Tower = Import("src/features/webhook/Tower")
 local Log = Import("src/core/Log")
 
-local END_READ_DELAY = 0.6
-local REARM_MIN_TIME = 10
-local REARM_FALLBACK = 45
+-- Raid reports use the server's run summary (MatchResults_Snapshot), the same data the
+-- "Raid Completed" screen shows: rewards (chests included), stats, clear time and MVPs.
+-- A run is reported when the next run starts, or once its summary stops changing.
+local QUIET_TIME = 10
+local MIN_WAIT = 20
+
+local MVP_STATS = {
+	{ Key = "damageDealt", Label = "Damage" },
+	{ Key = "damageTaken", Label = "Tank" },
+	{ Key = "healingDone", Label = "Healer" },
+}
+
+local ITEM_NAMES = {
+	gems = "Gems",
+	gold = "Gold",
+	raid_medal = "Raid Medals",
+	tower_coin = "Tower Coins",
+	trait_tokens = "Trait Tokens",
+	SeasonXP = "Season XP",
+}
 
 local Webhook = {
 	Name = "Webhook",
 	Config = Import("src/features/webhook/Config"),
-	State = Tracker.NewState(),
-	Phase = "playing",
-	Pending = nil,
-	_strongHint = nil,
-	_weakHint = nil,
-	_replayQueued = false,
-	Armed = true,
-	_endedAt = 0,
-	_rearmAt = math.huge,
-	_newMatchSeen = false,
-	_newMatchAt = 0,
+	Session = { Wins = 0, Losses = 0 },
 	_running = false,
 }
+
+local function prettyName(id)
+	local text = string.gsub(tostring(id), "_", " ")
+	return (string.gsub(text, "(%a)(%w*)", function(first, rest)
+		return string.upper(first) .. rest
+	end))
+end
+
+function Webhook.ItemName(id)
+	return ITEM_NAMES[id] or prettyName(id)
+end
 
 function Webhook:IsValidPlace()
 	return game.PlaceId == self.Config.PlaceId
@@ -3761,19 +3501,57 @@ function Webhook:Post(payload)
 	return Http.PostJson(Http.WithQuery(self.Config.Url, "with_components=true"), payload)
 end
 
-function Webhook:ReadResources()
-	local resources = {}
-	local ok, items, status = pcall(Inventory.GetItems)
-	if not ok then
-		return resources, "error"
+-- Item counts from the player data, or from the inventory screen as a fallback
+local function readItems(keys)
+	local amounts = {}
+	local data = PlayerData.Get()
+	local items = data and data.Items
+	if type(items) == "table" then
+		for _, key in ipairs(keys) do
+			amounts[key] = tonumber(items[key]) or 0
+		end
+		return amounts
 	end
-	for _, entry in ipairs(self.Config.Resources) do
-		local amount = Inventory.Find(items, entry.Key)
-		if amount then
-			table.insert(resources, { Label = entry.Label, Amount = amount })
+	local ok, list = pcall(Inventory.GetItems)
+	if ok and type(list) == "table" then
+		for _, key in ipairs(keys) do
+			amounts[key] = Inventory.Find(list, key)
 		end
 	end
-	return resources, status
+	return amounts
+end
+
+local function readEntries(entries)
+	local keys = {}
+	for _, entry in ipairs(entries) do
+		table.insert(keys, entry.Key)
+	end
+	return readItems(keys)
+end
+
+function Webhook:ReadResources()
+	local resources = {}
+	local amounts = readEntries(self.Config.Resources)
+	for _, entry in ipairs(self.Config.Resources) do
+		if amounts[entry.Key] then
+			table.insert(resources, { Label = entry.Label, Amount = amounts[entry.Key] })
+		end
+	end
+	return resources
+end
+
+-- "13/15": raid wins left this hour (RaidAllowance.used counts this hour's wins)
+function Webhook.WinsLeft()
+	local data = PlayerData.Get()
+	local allowance = data and data.RaidAllowance
+	if type(allowance) ~= "table" then
+		return nil
+	end
+	local raids = Webhook.App and Webhook.App:Get("raids")
+	local limit = raids and raids.Config.RaidHourlyLimit or 15
+	local hour = math.floor(Services.Workspace:GetServerTimeNow() / 3600)
+	local used = (tonumber(allowance.period) or -1) >= hour and (tonumber(allowance.used) or 0) or 0
+	return string.format("%d/%d", math.max(0, limit - used), limit)
 end
 
 function Webhook:SendStatus()
@@ -3781,24 +3559,18 @@ function Webhook:SendStatus()
 	if not cfg.Enabled or cfg.Url == "" or not Http.IsSupported() then
 		return false
 	end
+	local amounts = readEntries(cfg.StatusResources)
 	local resources = {}
-	local ok, items = pcall(Inventory.GetItems)
-	if ok then
-		self._baseline = self._baseline or {}
-		for _, entry in ipairs(cfg.StatusResources) do
-			local amount = Inventory.Find(items, entry.Key)
-			if amount then
-				if not self._baseline[entry.Key] then
-					self._baseline[entry.Key] = amount
-				end
-				table.insert(resources, { Label = entry.Label, Amount = amount, Gained = amount - self._baseline[entry.Key] })
-			end
+	self._baseline = self._baseline or {}
+	for _, entry in ipairs(cfg.StatusResources) do
+		local amount = amounts[entry.Key]
+		if amount then
+			self._baseline[entry.Key] = self._baseline[entry.Key] or amount
+			table.insert(resources, { Label = entry.Label, Amount = amount, Gained = amount - self._baseline[entry.Key] })
 		end
 	end
 	return self:Post(Embed.Status(cfg, resources, Services.Workspace.DistributedGameTime))
 end
-
-local Store = Import("src/core/Store")
 
 local function readLastSent()
 	return tonumber(Store.GetMeta("StatusLastSent"))
@@ -3827,12 +3599,9 @@ function Webhook:_statusLoop()
 		end
 		if not self._baseline and os.clock() - lastBaselineTry >= 30 then
 			lastBaselineTry = os.clock()
-			local ok, items = pcall(Inventory.GetItems)
-			if ok and next(items) then
-				self._baseline = {}
-				for _, entry in ipairs(cfg.StatusResources) do
-					self._baseline[entry.Key] = Inventory.Find(items, entry.Key)
-				end
+			local amounts = readEntries(cfg.StatusResources)
+			if next(amounts) then
+				self._baseline = amounts
 			end
 		end
 		task.wait(1)
@@ -3851,212 +3620,139 @@ function Webhook:SendTest()
 	return self:Post(Embed.Test(self.Config))
 end
 
-function Webhook:Arm()
-	self.Armed = true
-	self._newMatchSeen = false
-	self._rearmAt = math.huge
-	Rewards.Clear()
-	Tracker.ResetMatch(self.State)
-	if self._newMatchAt > self._endedAt then
-		self.State.StartClock = self._newMatchAt
-	end
-end
-
-function Webhook:OnNewMatch()
-	self._newMatchAt = os.clock()
-	self:OnReplay()
-	if not self.Armed and os.clock() - self._endedAt >= REARM_MIN_TIME then
-		self._newMatchSeen = true
-	end
-end
-
-function Webhook:CheckRearm()
-	if self.Armed or self.Pending or self.Phase ~= "playing" then
-		return
-	end
-	if self._newMatchSeen or os.clock() >= self._rearmAt then
-		self:Arm()
-	end
-end
-
-function Webhook:OnMatchEnd(hint, strong)
-	if not self:IsRunning() or not self.Armed or MatchUI.IsTower() then
-		return
-	end
-
-	if self.Phase == "ending" then
-		if strong and hint then
-			self._strongHint = hint
-		elseif hint and not self._weakHint then
-			self._weakHint = hint
-		end
-		return
-	end
-	if self.Phase ~= "playing" then
-		return
-	end
-
-	self.Phase = "ending"
-	self._replayQueued = false
-	self._strongHint = strong and hint or nil
-	self._weakHint = not strong and hint or nil
-
-	task.delay(END_READ_DELAY, function()
-		local results = Tracker.ReadResults()
-		local outcome = self._strongHint or results.Outcome or self._weakHint
-		if not outcome then
-			self.Phase = "playing"
-			return
-		end
-
-		local state = self.State
-		if outcome == "VICTORY" then
-			state.Wins += 1
-		else
-			state.Losses += 1
-		end
-
-		local pending = {
-			Outcome = outcome,
-			MapAndTier = results.MapAndTier,
-			MapId = state.MapId,
-			GamemodeId = state.GamemodeId,
-			Duration = os.clock() - state.StartClock,
-			EndedAt = os.clock(),
-		}
-		self.Pending = pending
-		self.Phase = "pending"
-		self.Armed = false
-		self._endedAt = os.clock()
-
-		if self._replayQueued then
-			self._replayQueued = false
-			self:OnReplay()
-		end
-
-		task.delay(self.Config.FallbackTimeout, function()
-			if self.Pending == pending then
-				self:Finalize(pending)
+local function myMember(snapshot)
+	local members = type(snapshot.members) == "table" and snapshot.members or {}
+	local first = nil
+	for _, member in pairs(members) do
+		if type(member) == "table" then
+			first = first or member
+			if tonumber(member.userId) == Services.LocalPlayer.UserId then
+				return member
 			end
-		end)
-	end)
+		end
+	end
+	return first
 end
 
-function Webhook:OnReplay()
-	if self.Phase == "ending" then
-		self._replayQueued = true
-		return
-	end
-	local pending = self.Pending
-	if self.Phase ~= "pending" or not pending or MatchUI.IsResultsOpen() == true then
-		return
-	end
-	self.Phase = "sending"
+function Webhook:BuildMatch(pending)
+	local entry = pending.RunId and RaidEvents.Snapshots[pending.RunId] or nil
+	local snapshot = entry and entry.Data or {}
 
-	task.delay(self.Config.SendDelay, function()
-		self:Finalize(pending)
-	end)
+	local activity = tostring(snapshot.activityId or RaidEvents.ActivityId or "")
+	local mapId, tier = string.match(activity, "^([^/]+)/(%d+)")
+	local map = mapId and string.format("%s (Tier %s)", prettyName(mapId), tier) or (activity ~= "" and prettyName(activity) or "Raid")
+
+	local rewards = {}
+	if type(snapshot.rewards) == "table" then
+		for _, reward in pairs(snapshot.rewards) do
+			if type(reward) == "table" then
+				local id = reward.itemId or reward.kind or "item"
+				table.insert(rewards, { Name = Webhook.ItemName(tostring(id)), Amount = tonumber(reward.amount) or 1 })
+			end
+		end
+	end
+
+	local member = myMember(snapshot)
+	local stats = member and type(member.stats) == "table" and member.stats or snapshot.stats
+	local mvps = {}
+	local champions = member and type(member.champions) == "table" and member.champions or {}
+	for _, stat in ipairs(MVP_STATS) do
+		local best, bestValue = nil, 0
+		for _, champion in pairs(champions) do
+			local value = type(champion) == "table" and type(champion.stats) == "table" and tonumber(champion.stats[stat.Key]) or 0
+			if value > bestValue then
+				best, bestValue = champion, value
+			end
+		end
+		if best then
+			table.insert(mvps, { Label = stat.Label, Name = prettyName(best.characterId), Value = bestValue })
+		end
+	end
+
+	local duration = tonumber(snapshot.clearTimeSeconds)
+	if not duration and pending.StartedAt then
+		duration = pending.EndedAt - pending.StartedAt
+	end
+
+	return {
+		Outcome = pending.Outcome,
+		Map = map,
+		Duration = duration,
+		WinsLeft = Webhook.WinsLeft(),
+		Stats = type(stats) == "table" and stats or nil,
+		Mvps = mvps,
+		Rewards = rewards,
+		Note = snapshot.rewardNote and tostring(snapshot.rewardNote) or nil,
+	}
 end
 
-function Webhook:Finalize(pending)
-	if self.Pending ~= pending then
-		return
-	end
-	self.Pending = nil
-
-	local raids = self.App:Get("raids")
-	local chestDeadline = os.clock() + 30
-	while raids and raids.ChestPending and os.clock() < chestDeadline and self:IsRunning() do
-		task.wait(0.25)
-	end
-
-	-- Match rewards (Gems, Raid Medals...) are only granted after the retry vote,
-	-- so wait for the retry and the rewards popup that follows it
-	if raids and raids.Config.AutoRetry then
-		local retryDeadline = os.clock() + 40
-		while self:IsRunning() and os.clock() < retryDeadline and raids.LastRetryVoteAt < pending.EndedAt and raids.MatchState ~= "fighting" do
-			task.wait(0.25)
-		end
-		local generation = RewardsPopup.Generation
-		local popupDeadline = os.clock() + 8
-		while self:IsRunning() and os.clock() < popupDeadline and RewardsPopup.Generation == generation and raids.MatchState ~= "fighting" do
-			task.wait(0.25)
-		end
-		task.wait(self.Config.SendDelay)
-	end
-
-	local deadline = os.clock() + self.Config.RewardsWait
-	while Rewards.Count() == 0 and os.clock() < deadline and self:IsRunning() do
-		task.wait(0.2)
-	end
-
-	local rewards = Rewards.Get()
-	Rewards.Clear()
+function Webhook:SendMatch(pending)
+	local match = self:BuildMatch(pending)
 	local names = {}
-	for _, reward in ipairs(rewards) do
-		table.insert(names, tostring(reward.Name) .. " " .. tostring(reward.Count))
+	for _, reward in ipairs(match.Rewards) do
+		table.insert(names, reward.Name .. " " .. reward.Amount)
 	end
-	Log.Add("Webhook rewards: %s", #names > 0 and table.concat(names, ", ") or "none")
-	self._rearmAt = os.clock() + REARM_FALLBACK
-	self.Phase = "playing"
-
-	if raids and raids.RequestRetry then
-		raids:RequestRetry()
-	end
+	Log.Add("Webhook %s: %s", match.Outcome, #names > 0 and table.concat(names, ", ") or "no rewards")
 
 	local cfg = self.Config
 	if not cfg.Enabled or cfg.Url == "" or not Http.IsSupported() then
 		return
 	end
-	if pending.Outcome == "VICTORY" and not cfg.SendOnVictory then return end
-	if pending.Outcome == "DEFEAT" and not cfg.SendOnDefeat then return end
-
-	self:Post(Embed.Match(cfg, pending, rewards, self.State, self:ReadResources()))
-end
-
-function Webhook:_watchResults()
-	local gui = Services.LocalPlayer:WaitForChild("PlayerGui")
-	local matchGui = gui:WaitForChild("MatchResults")
-	local root = matchGui and matchGui:WaitForChild("MatchResultsRoot")
-	if not root or not self:IsRunning() then
+	if match.Outcome == "VICTORY" and not cfg.SendOnVictory then
 		return
 	end
-
-	local matchFrame = root:WaitForChild("MatchResults", 15)
-	if matchFrame then
-		self.App:Connect(matchFrame:GetPropertyChangedSignal("Visible"), function()
-			if matchFrame.Visible then
-				self:OnMatchEnd(nil, false)
-			else
-				self:OnReplay()
-			end
-		end)
+	if match.Outcome == "DEFEAT" and not cfg.SendOnDefeat then
+		return
 	end
+	self:Post(Embed.Match(cfg, match, self.Session, self:ReadResources()))
+end
 
-	pcall(function()
-		local fade = root:WaitForChild("VictoryBanner", 15).Text.ClipFrame.FadeGroup
-		self.App:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 then
-				self:OnMatchEnd("VICTORY", true)
+function Webhook:_isFinal(pending)
+	local now = os.clock()
+	if RaidEvents.RunStartedAt > pending.EndedAt or now - pending.EndedAt >= self.Config.FallbackTimeout then
+		return true
+	end
+	local raids = self.App:Get("raids")
+	if raids and raids.ChestPending then
+		return false
+	end
+	local entry = pending.RunId and RaidEvents.Snapshots[pending.RunId] or nil
+	local lastChange = entry and entry.At or pending.EndedAt
+	return now - pending.EndedAt >= MIN_WAIT and now - lastChange >= QUIET_TIME
+end
+
+function Webhook:_raidLoop()
+	local handledEndAt = -math.huge
+	local pending = nil
+	while self:IsRunning() do
+		if not pending and RaidEvents.Outcome and RaidEvents.EndedAt > handledEndAt then
+			handledEndAt = RaidEvents.EndedAt
+			if RaidEvents.IsRaid() ~= false and not MatchUI.IsTower() then
+				pending = {
+					RunId = RaidEvents.RunId,
+					Outcome = RaidEvents.Outcome,
+					EndedAt = RaidEvents.EndedAt,
+					StartedAt = RaidEvents.RunStartedAt > -math.huge and RaidEvents.RunStartedAt or nil,
+				}
+				if pending.Outcome == "VICTORY" then
+					self.Session.Wins += 1
+				else
+					self.Session.Losses += 1
+				end
 			end
-		end)
-	end)
+		end
 
-	pcall(function()
-		local fade = root:WaitForChild("LossBanner", 15).ClipFrame.FadeGroup
-		self.App:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			if fade.GroupTransparency < 0.5 then
-				self:OnMatchEnd("DEFEAT", true)
+		if pending then
+			if not pending.RunId and RaidEvents.RunStartedAt <= pending.EndedAt then
+				pending.RunId = RaidEvents.RunId
 			end
-		end)
-	end)
-
-	local network = Services.ReplicatedStorage:FindFirstChild("Network")
-	local remote = network and network:FindFirstChild("MatchResults_OutcomeBanner")
-	if remote and remote:IsA("RemoteEvent") then
-		self.App:Connect(remote.OnClientEvent, function(data)
-			self:OnMatchEnd(Tracker.ParseOutcome(data), false)
-		end)
+			if self:_isFinal(pending) then
+				local finished = pending
+				pending = nil
+				pcall(self.SendMatch, self, finished)
+			end
+		end
+		task.wait(0.5)
 	end
 end
 
@@ -4067,37 +3763,15 @@ function Webhook:Init(app)
 		return
 	end
 	self._running = true
+	task.spawn(RaidEvents.Init, app)
 	task.spawn(function()
 		pcall(Tower.Run, self)
 	end)
-
-	Tracker.OnNewMatch = function()
-		self:OnNewMatch()
-	end
-	Rewards.OnSlotFilled = function()
-		self:OnReplay()
-	end
-
-	task.spawn(function()
-		while self:IsRunning() do
-			pcall(Tracker.UpdateHud, self.State)
-			self:CheckRearm()
-			task.wait(0.5)
-		end
-	end)
-
-	task.spawn(function()
-		pcall(Rewards.Init, app)
-	end)
-
-	task.spawn(function()
-		pcall(self._watchResults, self)
-	end)
+	task.spawn(self._raidLoop, self)
 end
 
 function Webhook:Stop()
 	self._running = false
-	self.Pending = nil
 end
 
 return Webhook
@@ -4928,10 +4602,28 @@ local RaidEvents = {
 	RefusedAt = -math.huge,
 	LastPopupId = nil,
 	Popups = {},
+	Snapshots = {},
 }
 
 local finished = {}
 local popupCount = 0
+local snapshotOrder = {}
+local MAX_SNAPSHOTS = 6
+
+-- Latest snapshot of each recent run: the run summary shown on the results screen
+-- (rewards incl. chests, stats, clearTimeSeconds, rewardNote, members/champions)
+local function storeSnapshot(runId, data)
+	if not runId then
+		return
+	end
+	if not RaidEvents.Snapshots[runId] then
+		table.insert(snapshotOrder, runId)
+		if #snapshotOrder > MAX_SNAPSHOTS then
+			RaidEvents.Snapshots[table.remove(snapshotOrder, 1)] = nil
+		end
+	end
+	RaidEvents.Snapshots[runId] = { Data = data, At = os.clock() }
+end
 local initialized = false
 
 local function describe(...)
@@ -5004,6 +4696,7 @@ function handlers.MatchResults_Snapshot(data)
 		return
 	end
 	local runId = data.runId ~= nil and tostring(data.runId) or nil
+	storeSnapshot(runId, data)
 	if runId and runId ~= RaidEvents.RunId and finished[runId] then
 		return
 	end

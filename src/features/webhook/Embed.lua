@@ -70,54 +70,74 @@ local function footer()
 	return "-# " .. Info.Name .. " v" .. Info.Version .. " · <t:" .. os.time() .. ":f>"
 end
 
-function Embed.Match(cfg, match, rewards, session, resources)
+local STAT_LINES = {
+	{ Key = "damageDealt", Label = "Damage Dealt" },
+	{ Key = "damageTaken", Label = "Damage Taken" },
+	{ Key = "healingDone", Label = "Healing Done" },
+	{ Key = "enemiesDefeated", Label = "Enemies Defeated" },
+}
+
+function Embed.Match(cfg, match, session, resources)
 	local e = cfg.Emojis
 	local isWin = match.Outcome == "VICTORY"
-	local map = match.MapAndTier ~= "" and match.MapAndTier or string.format("%s (%s)", match.MapId, match.GamemodeId)
 
 	local total = session.Wins + session.Losses
 	local winRate = total > 0 and math.floor(session.Wins / total * 100 + 0.5) or 0
 
-	local merged, order = {}, {}
-	for _, reward in ipairs(rewards) do
-		local name = reward.Name or "Unknown"
-		local amount = tonumber((string.gsub(reward.Count or "x1", "[^%d]", ""))) or 1
-		if not merged[name] then
-			merged[name] = 0
-			table.insert(order, name)
+	local runLines = { "-# Run" }
+	if match.Duration then
+		table.insert(runLines, line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(match.Duration))))
+	end
+	if match.WinsLeft then
+		table.insert(runLines, line(e, string.format("**Wins left** %s", match.WinsLeft)))
+	end
+	table.insert(runLines, line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, winRate)))
+
+	local children = {
+		text("## " .. (isWin and e.Victory .. " Victory" or e.Defeat .. " Defeat")),
+		text("-# Raid\n" .. INDENT .. "**" .. match.Map .. "**"),
+		separator(),
+		text(table.concat(runLines, "\n")),
+		separator(),
+	}
+
+	if match.Stats then
+		local statLines = { "-# Stats" }
+		for _, stat in ipairs(STAT_LINES) do
+			local value = tonumber(match.Stats[stat.Key])
+			if value then
+				table.insert(statLines, line(e, string.format("**%s** %s", stat.Label, formatAmount(value))))
+			end
 		end
-		merged[name] += amount
+		for _, mvp in ipairs(match.Mvps or {}) do
+			table.insert(statLines, line(e, string.format("**%s MVP** %s · %s", mvp.Label, mvp.Name, formatAmount(mvp.Value))))
+		end
+		if #statLines > 1 then
+			table.insert(children, text(table.concat(statLines, "\n")))
+			table.insert(children, separator())
+		end
 	end
 
+	table.insert(children, text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))))
+	table.insert(children, separator())
+
 	local rewardLines = {}
-	for _, name in ipairs(order) do
-		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, name), name, groupDigits(merged[name]))))
+	for _, reward in ipairs(match.Rewards or {}) do
+		table.insert(rewardLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, reward.Name), reward.Name, groupDigits(reward.Amount))))
 	end
 	if #rewardLines == 0 then
-		rewardLines[1] = line(e, "No items shown")
+		rewardLines[1] = line(e, "No rewards")
 	end
+	if match.Note and match.Note ~= "" then
+		table.insert(rewardLines, "-# " .. match.Note)
+	end
+	table.insert(children, text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)))
+	table.insert(children, separator())
 
 	local resourceLines = {}
 	for _, resource in ipairs(resources or {}) do
 		table.insert(resourceLines, line(e, string.format("%s **%s** %s", rewardIcon(cfg, resource.Label), resource.Label, formatAmount(resource.Amount))))
 	end
-
-	local children = {
-		text("## " .. (isWin and e.Victory .. " Victory" or e.Defeat .. " Defeat")),
-		text("-# Raid\n" .. INDENT .. "**" .. map .. "**"),
-		separator(),
-		text(table.concat({
-			"-# Run",
-			line(e, string.format("**Duration** %s %s", e.Duration, formatDuration(match.Duration))),
-			line(e, string.format("**Session** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, winRate)),
-		}, "\n")),
-		separator(),
-		text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
-		separator(),
-		text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
-		separator(),
-	}
-
 	if #resourceLines > 0 then
 		local header = "-# Resources" .. (e.Resources ~= "" and " " .. e.Resources or "")
 		table.insert(children, text(clip(header .. "\n" .. table.concat(resourceLines, "\n"), 3800)))

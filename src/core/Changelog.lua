@@ -1,6 +1,15 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.0",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Raid webhook uses the game's run summary: rewards match the Raid Completed screen (chests included)",
+			"Raid webhook shows Wins left, damage, healing, enemies, clear time and MVPs",
+			"Resources in the webhook are read from the player data",
+		},
+	},
+	{
 		Version = "2.15.0",
 		Date = "Dec 5, 2026",
 		Changes = {

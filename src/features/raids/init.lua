@@ -47,9 +47,6 @@ function Raids:Start()
 	task.spawn(Dismiss.Run, self)
 end
 
--- Kept for the webhook: the retry is decided by the raid flow itself
-function Raids:RequestRetry() end
-
 function Raids:Stop()
 	self._running = false
 end

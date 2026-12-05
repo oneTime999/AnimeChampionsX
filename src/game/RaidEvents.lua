@@ -28,10 +28,28 @@ local RaidEvents = {
 	RefusedAt = -math.huge,
 	LastPopupId = nil,
 	Popups = {},
+	Snapshots = {},
 }
 
 local finished = {}
 local popupCount = 0
+local snapshotOrder = {}
+local MAX_SNAPSHOTS = 6
+
+-- Latest snapshot of each recent run: the run summary shown on the results screen
+-- (rewards incl. chests, stats, clearTimeSeconds, rewardNote, members/champions)
+local function storeSnapshot(runId, data)
+	if not runId then
+		return
+	end
+	if not RaidEvents.Snapshots[runId] then
+		table.insert(snapshotOrder, runId)
+		if #snapshotOrder > MAX_SNAPSHOTS then
+			RaidEvents.Snapshots[table.remove(snapshotOrder, 1)] = nil
+		end
+	end
+	RaidEvents.Snapshots[runId] = { Data = data, At = os.clock() }
+end
 local initialized = false
 
 local function describe(...)
@@ -104,6 +122,7 @@ function handlers.MatchResults_Snapshot(data)
 		return
 	end
 	local runId = data.runId ~= nil and tostring(data.runId) or nil
+	storeSnapshot(runId, data)
 	if runId and runId ~= RaidEvents.RunId and finished[runId] then
 		return
 	end
