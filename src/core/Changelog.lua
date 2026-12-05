@@ -1,6 +1,15 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.4",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Selected tab marker aligned inside the tab on mobile",
+			"More spacing between tab icons and names",
+			"Removed Send status now and Check resources buttons",
+		},
+	},
+	{
 		Version = "2.10.3",
 		Date = "Dec 4, 2026",
 		Changes = {

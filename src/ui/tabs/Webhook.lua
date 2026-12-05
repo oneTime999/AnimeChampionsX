@@ -39,38 +39,8 @@ function WebhookTab:Build(win, app, Fluent)
 		Title = "Send status every 10 min",
 		Default = cfg.StatusEnabled,
 	}):OnChanged(function(v) cfg.StatusEnabled = v end)
-	status:AddButton({
-		Title = "Send status now",
-		Callback = function()
-			local sent = webhook:SendStatus()
-			Fluent:Notify({ Title = "Webhook", Content = sent and "Status sent" or "Could not send (check URL / Enable Webhook)", Duration = 5 })
-		end,
-	})
 
 	local test = tab:AddSection("Test")
-	local statusText = {
-		no_inventory = "Inventory UI not found",
-		no_grid = "Inventory found, but ItemGrid not found",
-		empty = "ItemGrid found, but no items loaded (open the inventory once)",
-		error = "Error while reading the inventory",
-	}
-	test:AddButton({
-		Title = "Check resources",
-		Callback = function()
-			local resources, status = webhook:ReadResources()
-			local lines = {}
-			for _, resource in ipairs(resources) do
-				table.insert(lines, resource.Label .. ": " .. tostring(resource.Amount))
-			end
-			Fluent:Notify({
-				Title = "Resources",
-				Content = #lines > 0 and (#lines .. "/" .. #cfg.Resources .. " found") or "Nothing found",
-				SubContent = #lines > 0 and table.concat(lines, "\n") or (statusText[status] or "Item IDs did not match"),
-				Duration = 8,
-			})
-		end,
-	})
-
 	test:AddButton({
 		Title = "Send test message",
 		Callback = function()
