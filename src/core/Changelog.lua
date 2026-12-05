@@ -1,6 +1,17 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.12.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Auto Raid follows the game's own events now (run end, chests, replay)",
+			"Card is always voted before going to the next stage",
+			"Next stage is only requested between stages, no more spam during fights",
+			"Chests are found in any raid map and opened directly",
+			"Replay waits for the last gold drops to be collected",
+		},
+	},
+	{
 		Version = "2.11.0",
 		Date = "Dec 4, 2026",
 		Changes = {

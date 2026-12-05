@@ -43,12 +43,8 @@ function CardScreen.GetOffered()
 	return #offered > 0 and offered or nil
 end
 
--- Returns the best card to vote (highest priority among the offered ones), and whether the screen is open
-function CardScreen.Pick(priority)
-	local offered = CardScreen.GetOffered()
-	if not offered then
-		return nil, false
-	end
+-- Best card among the offered ones (highest priority), or the first offered card
+function CardScreen.Choose(offered, priority)
 	local available = {}
 	for _, id in ipairs(offered) do
 		available[string.lower(id)] = id
@@ -56,10 +52,10 @@ function CardScreen.Pick(priority)
 	for _, id in ipairs(priority) do
 		local match = available[string.lower(id)]
 		if match then
-			return match, true
+			return match
 		end
 	end
-	return offered[1], true
+	return offered[1]
 end
 
 return CardScreen

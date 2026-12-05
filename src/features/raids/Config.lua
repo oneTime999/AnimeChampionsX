@@ -14,24 +14,33 @@ return {
 	NormalChestName = "World1Chest",
 	RareChestName = "World1ChestRare",
 	RaidKeyIds = { "challenge_key", "raid_key" },
-	ChestAppearWait = 8,
-	EndFallbackTime = 120,
-	RetryStateTimeout = 90,
-	RetryAfterChestDelay = 10,
-	ChestGoneTimeout = 30,
-	FightGrace = 20,
-	DefeatRetryWindow = 60,
+
+	-- chests (seconds)
+	ChestAppearWait = 12,
+	RareChestWait = 3,
 	PromptEnableWait = 3,
 
-	OrderInterval = 0.6,
-	StageCycleInterval = 1.0,
-	RetryInterval = 5,
+	-- stages: vote the card, then Ready
+	ReadyDelay = 1,
+	ReadyRetryDelay = 5,
+	ManualCardTime = 10,
+	DropClaimWait = 3,
+	StageIdleFallback = 20,
+
+	-- replay
+	RetryAfterChestDelay = 10,
+	RetryDelay = 2,
+	DefeatRetryDelay = 3,
 	RetryRevoteDelay = 15,
 	RetryQuickVotes = 3,
 	RetrySlowDelay = 60,
-	RetryPopupGrace = 20,
+
+	-- combat
+	OrderInterval = 0.6,
 	RepositionDistance = 12,
 	PositionOffset = Vector3.new(0, 1.5, 3),
+
+	-- reward popups
 	DismissClick = Vector2.new(0.12, 0.82),
 	DismissDelay = 1.5,
 	DismissRetry = 2,

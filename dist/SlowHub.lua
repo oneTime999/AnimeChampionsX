@@ -100,6 +100,17 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.12.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Auto Raid follows the game's own events now (run end, chests, replay)",
+			"Card is always voted before going to the next stage",
+			"Next stage is only requested between stages, no more spam during fights",
+			"Chests are found in any raid map and opened directly",
+			"Replay waits for the last gold drops to be collected",
+		},
+	},
+	{
 		Version = "2.11.0",
 		Date = "Dec 4, 2026",
 		Changes = {
@@ -296,7 +307,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.11.0",
+	Version = "2.12.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -1083,12 +1094,8 @@ function CardScreen.GetOffered()
 	return #offered > 0 and offered or nil
 end
 
--- Returns the best card to vote (highest priority among the offered ones), and whether the screen is open
-function CardScreen.Pick(priority)
-	local offered = CardScreen.GetOffered()
-	if not offered then
-		return nil, false
-	end
+-- Best card among the offered ones (highest priority), or the first offered card
+function CardScreen.Choose(offered, priority)
 	local available = {}
 	for _, id in ipairs(offered) do
 		available[string.lower(id)] = id
@@ -1096,10 +1103,10 @@ function CardScreen.Pick(priority)
 	for _, id in ipairs(priority) do
 		local match = available[string.lower(id)]
 		if match then
-			return match, true
+			return match
 		end
 	end
-	return offered[1], true
+	return offered[1]
 end
 
 return CardScreen
@@ -1109,25 +1116,21 @@ modules["src/features/raids/Chest"] = function(...)
 local Import = ...
 local Services = Import("src/core/Services")
 local Character = Import("src/core/Character")
-local Input = Import("src/core/Input")
+local Remotes = Import("src/core/Remotes")
 local Prompts = Import("src/game/Prompts")
 local RewardsPopup = Import("src/game/RewardsPopup")
-local Packs = Import("src/game/Packs")
+local RaidEvents = Import("src/game/RaidEvents")
 local Inventory = Import("src/game/Inventory")
-local MatchUI = Import("src/game/MatchUI")
 local Log = Import("src/core/Log")
 
+-- End-of-raid chests live in workspace.Maps.<map>, e.g. Maps.primary.World1Chest / World1ChestRare.
+-- Each one has a ChestId attribute (new every run); the rare one is locked by LockKeyItemId.
+-- The game opens a chest with OpenChest(ChestId) and answers with a popup "chest:<ChestId>".
 local Chest = {}
 
 local CHEST_OFFSET = Vector3.new(0, 3, 0)
-local NORMAL_ATTEMPTS = 5
-local NORMAL_MAX_CALLS = 2
-local POPUP_CLOSE_TIMEOUT = 10
-
-local function getPrimary()
-	local maps = Services.Workspace:FindFirstChild("Maps")
-	return maps and maps:FindFirstChild("primary")
-end
+local REMOTE_WAIT = 2
+local PROMPT_WAIT = 3
 
 local function isVisible(model, root)
 	local hasOtherParts = false
@@ -1142,7 +1145,28 @@ local function isVisible(model, root)
 	return not hasOtherParts
 end
 
+local function wrap(model, cfg)
+	local root = model:FindFirstChild("RootPart") or model:FindFirstChildWhichIsA("BasePart", true)
+	local prompt = model:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if not root or not prompt then
+		return nil
+	end
+	local chestId = model:GetAttribute("ChestId")
+	local keyId = model:GetAttribute("LockKeyItemId")
+	local locked = keyId ~= nil and tostring(keyId) ~= ""
+	return {
+		Model = model,
+		Root = root,
+		Prompt = prompt,
+		Name = model.Name,
+		Id = chestId ~= nil and tostring(chestId) or nil,
+		KeyId = locked and tostring(keyId) or nil,
+		Rare = locked or model.Name == cfg.RareChestName,
+	}
+end
+
 -- A chest counts as present only when it is in the map, visible and its prompt is enabled
+-- (the chest objects stay in the map between runs, hidden)
 function Chest.IsPresent(chest)
 	return chest ~= nil
 		and chest.Model:IsDescendantOf(Services.Workspace)
@@ -1151,43 +1175,45 @@ function Chest.IsPresent(chest)
 		and isVisible(chest.Model, chest.Root)
 end
 
-function Chest.Get(name)
-	local primary = getPrimary()
-	local chest = primary and primary:FindFirstChild(name)
-	if not chest then
-		return nil
-	end
-	local root = chest:FindFirstChild("RootPart") or chest:FindFirstChildWhichIsA("BasePart", true)
-	local prompt = chest:FindFirstChildWhichIsA("ProximityPrompt", true)
-	if not root or not prompt then
-		return nil
-	end
-	return { Model = chest, Root = root, Prompt = prompt, Name = name }
+function Chest.Key(chest)
+	return chest.Id or chest.Model:GetDebugId()
 end
 
-function Chest.Signature(chest)
-	if not chest then
-		return "missing"
+-- Present chests not handled yet: returns normal, rare
+function Chest.FindNew(cfg, handled)
+	local maps = Services.Workspace:FindFirstChild("Maps")
+	if not maps then
+		return nil, nil
 	end
-	local attributes = {}
-	for key, value in pairs(chest.Model:GetAttributes()) do
-		table.insert(attributes, key .. "=" .. tostring(value))
+	local normal, rare
+	for _, map in ipairs(maps:GetChildren()) do
+		for _, child in ipairs(map:GetChildren()) do
+			if child:GetAttribute("ChestId") ~= nil or child.Name == cfg.NormalChestName or child.Name == cfg.RareChestName then
+				local chest = wrap(child, cfg)
+				if chest and not handled[Chest.Key(chest)] and Chest.IsPresent(chest) then
+					if chest.Rare then
+						rare = rare or chest
+					else
+						normal = normal or chest
+					end
+				end
+			end
+		end
 	end
-	table.sort(attributes)
-	return string.format(
-		"enabled=%s visible=%s y=%.0f attrs={%s}",
-		tostring(chest.Prompt.Enabled),
-		tostring(isVisible(chest.Model, chest.Root)),
-		chest.Root.Position.Y,
-		table.concat(attributes, ",")
-	)
+	return normal, rare
 end
 
 -- number of keys, or nil when the inventory could not be read
-function Chest.RaidKeys(cfg)
+function Chest.RaidKeys(cfg, keyId)
 	local ok, items, status = pcall(Inventory.GetItems)
 	if not ok or status ~= "ok" then
 		return nil
+	end
+	if keyId then
+		local count = Inventory.Find(items, keyId)
+		if count then
+			return count
+		end
 	end
 	for _, id in ipairs(cfg.RaidKeyIds) do
 		local count = Inventory.Find(items, id)
@@ -1198,340 +1224,97 @@ function Chest.RaidKeys(cfg)
 	return Inventory.FindContaining(items, "key") or 0
 end
 
-function Chest.Id(chest)
-	if not chest then
-		return nil
-	end
-	local id = chest.Model:GetAttribute("ChestId")
-	return id ~= nil and tostring(id) or chest.Model:GetDebugId()
-end
-
 -- true when the player can open a locked chest (free for this user, or owns its key item)
-local function canOpen(cfg, chest)
-	local model = chest.Model
-	local keyId = model:GetAttribute("LockKeyItemId")
-	if keyId == nil or keyId == "" then
+function Chest.CanOpen(cfg, chest)
+	if not chest.KeyId then
 		return true
 	end
-	local freeIds = tostring(model:GetAttribute("LockFreeUserIds") or "")
+	local freeIds = tostring(chest.Model:GetAttribute("LockFreeUserIds") or "")
 	if string.find(freeIds, tostring(Services.LocalPlayer.UserId), 1, true) then
 		return true
 	end
-	local ok, items, status = pcall(Inventory.GetItems)
-	if not ok or status ~= "ok" then
-		return true
-	end
-	local count = Inventory.Find(items, tostring(keyId))
-	if count == nil then
-		count = Chest.RaidKeys(cfg) or 0
-	end
-	Log.Add("Rare chest needs %s, player has %s", tostring(keyId), tostring(count))
-	return count > 0
+	local count = Chest.RaidKeys(cfg, chest.KeyId)
+	Log.Add("Rare chest needs %s, player has %s", chest.KeyId, tostring(count))
+	return count == nil or count > 0
 end
 
--- Teleports to the chest first, waits for its prompt to be usable, then interacts
-function Chest.Collect(chest, raids, attempts)
+function Chest.PopupId(chest)
+	return chest.Id and ("chest:" .. chest.Id) or nil
+end
+
+-- Teleports to the chest and opens it: OpenChest remote first, the prompt as fallback.
+-- Returns true once the game confirms the chest was opened.
+function Chest.Open(chest, raids, attempts)
 	local cfg = raids.Config
-	local root, prompt, model = chest.Root, chest.Prompt, chest.Model
+	local popupId = Chest.PopupId(chest)
 	local startGeneration = RewardsPopup.Generation
 	local wasPresent = Chest.IsPresent(chest)
 
-	local function isDone()
+	local function isOpened()
+		if popupId and RaidEvents.Popups[popupId] then
+			return true
+		end
 		local present = Chest.IsPresent(chest)
 		if present then
 			wasPresent = true
 		end
 		return RewardsPopup.Generation > startGeneration
-			or not model:IsDescendantOf(Services.Workspace)
+			or not chest.Model:IsDescendantOf(Services.Workspace)
 			or (wasPresent and not present)
 	end
 
-	for _ = 1, attempts do
-		if not raids:IsRunning() or isDone() then
+	local function waitOpened(timeout)
+		local deadline = os.clock() + timeout
+		while not isOpened() and os.clock() < deadline and raids:IsRunning() do
+			task.wait(0.1)
+		end
+		return isOpened()
+	end
+
+	for attempt = 1, attempts do
+		if not raids:IsRunning() or isOpened() then
 			break
 		end
 
-		Character.TeleportTo(root.Position, CHEST_OFFSET)
+		Character.TeleportTo(chest.Root.Position, CHEST_OFFSET)
 		local settle = os.clock() + 2
-		while Character.DistanceTo(root.Position) > 10 and os.clock() < settle do
+		while Character.DistanceTo(chest.Root.Position) > 10 and os.clock() < settle do
 			task.wait(0.1)
 		end
-
 		local enableDeadline = os.clock() + cfg.PromptEnableWait
-		while not prompt.Enabled and os.clock() < enableDeadline and not isDone() do
+		while not chest.Prompt.Enabled and os.clock() < enableDeadline and not isOpened() do
 			task.wait(0.1)
 		end
 		task.wait(0.3)
 
-		Log.Add("Interacting with %s", chest.Name)
-		Prompts.Fire(prompt, isDone)
+		if chest.Id then
+			Log.Add("Opening %s (attempt %d, remote)", chest.Name, attempt)
+			Remotes.Fire("OpenChest", chest.Id)
+			if waitOpened(REMOTE_WAIT) then
+				break
+			end
+		end
 
-		local deadline = os.clock() + 3
-		while not isDone() and os.clock() < deadline do
-			task.wait(0.2)
+		Log.Add("Opening %s (attempt %d, prompt)", chest.Name, attempt)
+		Prompts.Fire(chest.Prompt, isOpened)
+		if waitOpened(PROMPT_WAIT) then
+			break
 		end
 	end
-	return isDone()
+
+	local opened = isOpened()
+	Log.Add("%s opened: %s", chest.Name, tostring(opened))
+	return opened
 end
 
-local function runDismiss(raids)
-	local cfg = raids.Config
-	local openSince, lastClick, clicks = nil, 0, 0
-	local lastGeneration = RewardsPopup.Generation
-
-	while raids:IsRunning() do
-		if RewardsPopup.Generation ~= lastGeneration then
-			lastGeneration = RewardsPopup.Generation
-			openSince, lastClick, clicks = nil, 0, 0
-		end
-
-		local wanted = MatchUI.IsTower() and cfg.AutoTowerClaim or (cfg.AutoChest or cfg.AutoBigChest)
-		if wanted and raids:IsValidPlace() and RewardsPopup.IsOpen() then
-			local now = os.clock()
-			openSince = openSince or now
-			if now - openSince >= cfg.DismissDelay and now - lastClick >= cfg.DismissRetry and clicks < cfg.DismissMaxClicks then
-				clicks += 1
-				lastClick = now
-				Input.Click(Input.ScreenPoint(cfg.DismissClick.X, cfg.DismissClick.Y))
-			end
-		else
-			openSince, lastClick, clicks = nil, 0, 0
-		end
-		task.wait(0.2)
+-- The dismiss loop clicks the popup away; if it is still open, tell the server directly
+function Chest.EnsureDismissed(chest, timeout, isRunning)
+	RewardsPopup.WaitClosed(timeout, isRunning)
+	local popupId = Chest.PopupId(chest)
+	if popupId and RaidEvents.Popups[popupId] and RewardsPopup.IsOpen() then
+		Log.Add("Popup %s still open, dismissing by remote", popupId)
+		Remotes.Fire("ResourcesGet_Dismissed", popupId)
 	end
-end
-
--- Match flow:
---   fighting -> ending : the normal chest appears (victory) or a defeat is confirmed
---   ending   -> retry  : normal chest collected, then the rare chest if a Raid Key is owned
---   retry    -> fighting: a new match starts (enemies come back or the HUD timer resets)
--- Retry is only allowed in the retry state, 10s after the last chest disappears.
-function Chest.Run(raids)
-	local cfg = raids.Config
-	local state = "fighting"
-	local fightStartedAt = os.clock()
-	local sawEnemies = false
-	local noEnemySince = nil
-	local handled = {}
-	local outcome = nil
-	local run = {}
-	local retryEnteredAt = 0
-	local retryTarget = nil
-	local targetGoneAt = nil
-	local retryTimer = nil
-	local enemiesClearedInRetry = false
-	local lastEnemies = nil
-	local signatures = {}
-
-	local function isRunning()
-		return raids:IsRunning()
-	end
-
-	local function setState(newState, reason)
-		Log.Add("State %s -> %s (%s)", state, newState, reason)
-		state = newState
-		raids.StateSince = os.clock()
-		raids.MatchState = newState
-		raids.ChestPending = newState == "ending"
-		raids.RetryAllowed = false
-	end
-
-	local function startEnding(result, reason)
-		outcome = result
-		run = { NormalCalls = 0, NormalDone = false, RareDone = false }
-		setState("ending", reason)
-		if result == "DEFEAT" then
-			raids.DefeatAt = os.clock()
-		end
-	end
-
-	local function enterRetry(target, enemies, timer)
-		retryEnteredAt = os.clock()
-		retryTarget = target
-		targetGoneAt = nil
-		retryTimer = timer
-		enemiesClearedInRetry = not enemies
-		setState("retry", "chests done, waiting on " .. tostring(target))
-	end
-
-	local function startFighting(reason, enemies)
-		fightStartedAt = os.clock()
-		sawEnemies = enemies
-		noEnemySince = nil
-		outcome = nil
-		raids.DefeatAt = nil
-		setState("fighting", reason)
-	end
-
-	local function collect(chest, attempts)
-		raids.Busy = true
-		local ok, done = pcall(Chest.Collect, chest, raids, attempts)
-		RewardsPopup.WaitClosed(POPUP_CLOSE_TIMEOUT, isRunning)
-		raids.Busy = false
-		Log.Add("%s collect finished: ok=%s done=%s", chest.Name, tostring(ok), tostring(done))
-		return ok and done
-	end
-
-	pcall(RewardsPopup.Init, raids.App)
-	task.spawn(function()
-		pcall(MatchUI.Watch, raids.App)
-	end)
-	task.spawn(runDismiss, raids)
-	setState("fighting", "start")
-
-	while raids:IsRunning() do
-		if not raids:IsValidPlace() or MatchUI.IsTower() then
-			if state ~= "fighting" then
-				startFighting("tower mode", false)
-			end
-			raids.ChestPending = false
-			raids.RetryAllowed = false
-			task.wait(1)
-			continue
-		end
-
-		local now = os.clock()
-		local enemies = Packs.FindNearestEnemy() ~= nil
-		local normal = Chest.Get(cfg.NormalChestName)
-		local rare = Chest.Get(cfg.RareChestName)
-		local normalPresent = Chest.IsPresent(normal)
-		local rarePresent = Chest.IsPresent(rare)
-		local normalId = Chest.Id(normal)
-		local rareId = Chest.Id(rare)
-		local normalNew = normalPresent and not handled[normalId]
-		local rareNew = rarePresent and not handled[rareId]
-		local timer = MatchUI.GetTimerSeconds()
-
-		if enemies ~= lastEnemies then
-			lastEnemies = enemies
-			Log.Add("Enemies alive: %s (timer %s, stage %s)", tostring(enemies), tostring(timer), tostring(MatchUI.GetStageLabel()))
-		end
-		for name, chest in pairs({ normal = normal, rare = rare }) do
-			local signature = Chest.Signature(chest)
-			if signatures[name] ~= signature then
-				signatures[name] = signature
-				Log.Add("Chest %s: %s", name, signature)
-			end
-		end
-
-		if state == "fighting" then
-			if enemies then
-				sawEnemies = true
-				noEnemySince = nil
-			else
-				noEnemySince = noEnemySince or now
-			end
-
-			local inGrace = now - fightStartedAt < cfg.FightGrace
-			local lastEnd = MatchUI.LastEnd
-			local freshSignal = not inGrace and lastEnd ~= nil and lastEnd.At > fightStartedAt + cfg.FightGrace
-
-			if not inGrace and (MatchUI.IsDefeatShown() or (freshSignal and lastEnd.Outcome == "DEFEAT") or (timer == 0 and sawEnemies)) then
-				startEnding("DEFEAT", "defeat detected")
-			elseif normalNew and not enemies then
-				startEnding("VICTORY", "new normal chest " .. tostring(normalId))
-			elseif freshSignal and lastEnd.Outcome ~= "DEFEAT" and not enemies then
-				startEnding("VICTORY", "victory signal")
-			elseif sawEnemies and noEnemySince and now - noEnemySince >= cfg.EndFallbackTime then
-				startEnding("VICTORY", "no enemies for a long time")
-			end
-
-		elseif state == "ending" then
-			if outcome == "DEFEAT" then
-				enterRetry(nil, enemies, timer)
-			elseif cfg.AutoChest and not run.NormalDone and normalNew then
-				run.NormalCalls += 1
-				run.NormalId = normalId
-				local done = collect(normal, NORMAL_ATTEMPTS)
-				if done or run.NormalCalls >= NORMAL_MAX_CALLS then
-					run.NormalDone = true
-					handled[normalId] = true
-				end
-			elseif cfg.AutoChest and not run.NormalDone and run.NormalCalls == 0 and now - raids.StateSince < cfg.ChestAppearWait then
-				-- the end was detected by a signal: give the normal chest a moment to appear
-			elseif cfg.AutoBigChest and not run.RareDone and rareNew and canOpen(cfg, rare) then
-				run.RareDone = true
-				run.RareId = rareId
-				handled[rareId] = true
-				collect(rare, 1)
-			else
-				if normalPresent then
-					handled[normalId] = true
-				end
-				if rarePresent then
-					handled[rareId] = true
-				end
-				local target = (run.RareDone and "rare") or (run.NormalCalls > 0 and "normal") or nil
-				enterRetry(target, enemies, timer)
-			end
-
-		elseif state == "retry" then
-			local targetPresent = (retryTarget == "rare" and rarePresent and rareId == run.RareId)
-				or (retryTarget == "normal" and normalPresent and normalId == run.NormalId)
-			if retryTarget and targetPresent then
-				targetGoneAt = nil
-			elseif retryTarget and not targetGoneAt then
-				targetGoneAt = now
-				Log.Add("%s chest gone, retry in %ds", retryTarget, cfg.RetryAfterChestDelay)
-			end
-
-			local allowed
-			if not retryTarget then
-				allowed = true
-			elseif targetGoneAt then
-				allowed = now - targetGoneAt >= cfg.RetryAfterChestDelay
-			else
-				allowed = now - retryEnteredAt >= cfg.ChestGoneTimeout
-			end
-			if allowed ~= raids.RetryAllowed then
-				Log.Add("Retry allowed: %s", tostring(allowed))
-			end
-			raids.RetryAllowed = allowed
-
-			if not enemies then
-				enemiesClearedInRetry = true
-			end
-
-			local timerReset = timer ~= nil and retryTimer ~= nil and timer > retryTimer + 5
-			if enemies and enemiesClearedInRetry then
-				startFighting("enemies came back", enemies)
-			elseif timerReset then
-				startFighting("HUD timer reset", enemies)
-			elseif now - retryEnteredAt >= cfg.RetryStateTimeout and enemies and not raids.DefeatAt then
-				startFighting("retry state timeout", enemies)
-			elseif normalNew and not enemies then
-				startEnding("VICTORY", "new normal chest " .. tostring(normalId))
-			end
-			if timer then
-				retryTimer = math.min(retryTimer or timer, timer)
-			end
-		end
-
-		task.wait(0.3)
-	end
-
-	raids.ChestPending = false
-	raids.RetryAllowed = false
-	raids.Busy = false
-end
-
-function Chest.Describe(cfg, raids)
-	local lines = {}
-	if raids then
-		local enemies = Packs.FindNearestEnemy() ~= nil
-		table.insert(lines, string.format("State: %s (%ds)", tostring(raids.MatchState), math.floor(os.clock() - (raids.StateSince or os.clock()))))
-		table.insert(lines, "Enemies alive: " .. tostring(enemies))
-		table.insert(lines, "Retry allowed: " .. tostring(raids.RetryAllowed))
-		table.insert(lines, "Stage: " .. tostring(MatchUI.GetStageLabel()) .. " | Timer: " .. tostring(MatchUI.GetTimerSeconds()))
-	end
-	for _, name in ipairs({ cfg.NormalChestName, cfg.RareChestName }) do
-		local chest = Chest.Get(name)
-		local state = not chest and "not spawned" or ((Chest.IsPresent(chest) and "present " or "hidden ") .. Chest.Signature(chest))
-		table.insert(lines, name .. ": " .. state)
-	end
-	local keys = Chest.RaidKeys(cfg)
-	table.insert(lines, "Raid Keys: " .. (keys == nil and "inventory not loaded" or tostring(keys)))
-	return table.concat(lines, "\n")
 end
 
 return Chest
@@ -1596,24 +1379,33 @@ return {
 	NormalChestName = "World1Chest",
 	RareChestName = "World1ChestRare",
 	RaidKeyIds = { "challenge_key", "raid_key" },
-	ChestAppearWait = 8,
-	EndFallbackTime = 120,
-	RetryStateTimeout = 90,
-	RetryAfterChestDelay = 10,
-	ChestGoneTimeout = 30,
-	FightGrace = 20,
-	DefeatRetryWindow = 60,
+
+	-- chests (seconds)
+	ChestAppearWait = 12,
+	RareChestWait = 3,
 	PromptEnableWait = 3,
 
-	OrderInterval = 0.6,
-	StageCycleInterval = 1.0,
-	RetryInterval = 5,
+	-- stages: vote the card, then Ready
+	ReadyDelay = 1,
+	ReadyRetryDelay = 5,
+	ManualCardTime = 10,
+	DropClaimWait = 3,
+	StageIdleFallback = 20,
+
+	-- replay
+	RetryAfterChestDelay = 10,
+	RetryDelay = 2,
+	DefeatRetryDelay = 3,
 	RetryRevoteDelay = 15,
 	RetryQuickVotes = 3,
 	RetrySlowDelay = 60,
-	RetryPopupGrace = 20,
+
+	-- combat
+	OrderInterval = 0.6,
 	RepositionDistance = 12,
 	PositionOffset = Vector3.new(0, 1.5, 3),
+
+	-- reward popups
 	DismissClick = Vector2.new(0.12, 0.82),
 	DismissDelay = 1.5,
 	DismissRetry = 2,
@@ -1641,115 +1433,387 @@ return {
 }
 end
 
+modules["src/features/raids/Dismiss"] = function(...)
+local Import = ...
+local Input = Import("src/core/Input")
+local MatchUI = Import("src/game/MatchUI")
+local RewardsPopup = Import("src/game/RewardsPopup")
+
+-- Closes reward popups (chests, tower floors) by clicking outside the panel
+local Dismiss = {}
+
+function Dismiss.Run(raids)
+	local cfg = raids.Config
+	local openSince, lastClick, clicks = nil, 0, 0
+	local lastGeneration = RewardsPopup.Generation
+
+	while raids:IsRunning() do
+		if RewardsPopup.Generation ~= lastGeneration then
+			lastGeneration = RewardsPopup.Generation
+			openSince, lastClick, clicks = nil, 0, 0
+		end
+
+		local wanted = MatchUI.IsTower() and cfg.AutoTowerClaim or (cfg.AutoChest or cfg.AutoBigChest)
+		if wanted and raids:IsValidPlace() and RewardsPopup.IsOpen() then
+			local now = os.clock()
+			openSince = openSince or now
+			if now - openSince >= cfg.DismissDelay and now - lastClick >= cfg.DismissRetry and clicks < cfg.DismissMaxClicks then
+				clicks += 1
+				lastClick = now
+				Input.Click(Input.ScreenPoint(cfg.DismissClick.X, cfg.DismissClick.Y))
+			end
+		else
+			openSince, lastClick, clicks = nil, 0, 0
+		end
+		task.wait(0.2)
+	end
+end
+
+return Dismiss
+end
+
+modules["src/features/raids/Flow"] = function(...)
+local Import = ...
+local Remotes = Import("src/core/Remotes")
+local Packs = Import("src/game/Packs")
+local MatchUI = Import("src/game/MatchUI")
+local RaidEvents = Import("src/game/RaidEvents")
+local Chest = Import("src/features/raids/Chest")
+local Log = Import("src/core/Log")
+
+-- Raid end flow, driven by the server events (RaidEvents):
+--   fighting -> ending : the run ends (victory: chests to open)
+--   ending   -> retry  : normal chest opened, then the rare one if a key is owned
+--   retry    -> fighting: replay voted and a new run started
+local Flow = {}
+
+local NORMAL_ATTEMPTS = 3
+local NORMAL_TRIES = 2
+local RARE_ATTEMPTS = 2
+local POPUP_CLOSE_TIMEOUT = 10
+local DEFEAT_UI_GRACE = 20
+local SCAN_INTERVAL = 1
+
+function Flow.IsRaidActive(raids)
+	if not raids:IsValidPlace() or MatchUI.IsTower() then
+		return false
+	end
+	return RaidEvents.IsRaid() ~= false
+end
+
+function Flow.Run(raids)
+	local cfg = raids.Config
+	local state = "fighting"
+	local stateSince = os.clock()
+	local handledEndAt = -math.huge
+	local handled = {}
+	local run = nil
+	local lastScan = -math.huge
+	local enemies = true
+
+	local function isRunning()
+		return raids:IsRunning()
+	end
+
+	local function setState(newState, reason)
+		Log.Add("Raid state %s -> %s (%s)", state, newState, reason)
+		state = newState
+		stateSince = os.clock()
+		raids.MatchState = newState
+		raids.StateSince = stateSince
+		raids.ChestPending = newState == "ending"
+	end
+
+	local function beginEnd(outcome, reason)
+		handledEndAt = RaidEvents.EndedAt
+		run = {
+			Outcome = outcome,
+			At = os.clock(),
+			Votes = 0,
+			VoteAt = -math.huge,
+			NormalTries = 0,
+			ChestOpened = false,
+			ChestAt = nil,
+			HasKey = nil,
+			Cleared = false,
+			RefusedLogged = false,
+		}
+		if outcome == "VICTORY" and (cfg.AutoChest or cfg.AutoBigChest) then
+			setState("ending", reason)
+		else
+			setState("retry", reason)
+		end
+	end
+
+	local function collect(chest, attempts)
+		raids.Busy = true
+		local ok, opened = pcall(Chest.Open, chest, raids, attempts)
+		opened = ok and opened
+		if opened then
+			Chest.EnsureDismissed(chest, POPUP_CLOSE_TIMEOUT, isRunning)
+			run.ChestOpened = true
+			run.ChestAt = os.clock()
+		end
+		raids.Busy = false
+		return opened
+	end
+
+	-- whether to keep waiting for a chest that has not appeared yet
+	local function waitingForChests(now)
+		if RaidEvents.ChestWaiting == false and now - run.At > 2 then
+			return false
+		end
+		if cfg.AutoChest and not run.NormalDone then
+			return now - run.At < cfg.ChestAppearWait
+		end
+		if cfg.AutoBigChest and not run.RareDone then
+			if run.HasKey == nil then
+				run.HasKey = (Chest.RaidKeys(cfg) or 1) > 0
+			end
+			local since = run.NormalDoneAt or run.At
+			local wait = cfg.AutoChest and cfg.RareChestWait or cfg.ChestAppearWait
+			return run.HasKey and now - since < wait
+		end
+		return false
+	end
+
+	local function retryReadyAt()
+		local readyAt
+		if run.Outcome == "DEFEAT" then
+			readyAt = run.At + cfg.DefeatRetryDelay
+		elseif run.ChestOpened then
+			readyAt = run.ChestAt + cfg.RetryAfterChestDelay
+		else
+			readyAt = run.At + cfg.RetryDelay
+		end
+		readyAt = math.max(readyAt, RaidEvents.LastDropAt + cfg.DropClaimWait)
+		if run.Votes > 0 then
+			local delay = run.Votes < cfg.RetryQuickVotes and cfg.RetryRevoteDelay or cfg.RetrySlowDelay
+			if RaidEvents.RefusedAt > run.VoteAt then
+				delay = cfg.RetrySlowDelay
+				if not run.RefusedLogged then
+					run.RefusedLogged = true
+					Log.Add("Replay refused (raid limit?), voting again every %ds", cfg.RetrySlowDelay)
+				end
+			elseif RaidEvents.TransitionAt > run.VoteAt then
+				delay = math.max(delay, cfg.RetryRevoteDelay)
+			end
+			readyAt = math.max(readyAt, run.VoteAt + delay)
+		end
+		return readyAt
+	end
+
+	raids.MatchState = state
+	raids.StateSince = stateSince
+
+	while raids:IsRunning() do
+		if not Flow.IsRaidActive(raids) then
+			if state ~= "fighting" then
+				setState("fighting", "not in a raid")
+			end
+			raids.ChestPending = false
+			task.wait(1)
+			continue
+		end
+
+		local now = os.clock()
+		local scan = now - lastScan >= SCAN_INTERVAL
+		if scan then
+			lastScan = now
+			enemies = Packs.FindNearestEnemy() ~= nil
+		end
+
+		if state ~= "fighting" and RaidEvents.RunStartedAt > run.At then
+			setState("fighting", "new run")
+		elseif state == "retry" and run.Votes > 0 and RaidEvents.TransitionAt > run.VoteAt and now - RaidEvents.TransitionAt > 5 then
+			setState("fighting", "replay started")
+		end
+
+		if state == "fighting" then
+			if RaidEvents.Outcome and RaidEvents.EndedAt > handledEndAt then
+				beginEnd(RaidEvents.Outcome, "run ended: " .. RaidEvents.Outcome)
+			elseif scan and now - stateSince > DEFEAT_UI_GRACE then
+				-- fallbacks for when the server events were missed
+				local normal = cfg.AutoChest and Chest.FindNew(cfg, handled)
+				if normal and not enemies then
+					RaidEvents.MarkEnded("VICTORY", "chest appeared", true)
+				elseif MatchUI.IsDefeatShown() and now - RaidEvents.RunStartedAt > DEFEAT_UI_GRACE then
+					RaidEvents.MarkEnded("DEFEAT", "loss banner", true)
+				end
+			end
+
+		elseif state == "ending" then
+			local normal, rare = Chest.FindNew(cfg, handled)
+			if cfg.AutoChest and not run.NormalDone and normal then
+				run.NormalTries += 1
+				local opened = collect(normal, NORMAL_ATTEMPTS)
+				if opened or run.NormalTries >= NORMAL_TRIES then
+					handled[Chest.Key(normal)] = true
+					run.NormalDone = true
+					run.NormalDoneAt = os.clock()
+				end
+			elseif cfg.AutoBigChest and not run.RareDone and rare
+				and (not cfg.AutoChest or run.NormalDone or now - run.At >= cfg.ChestAppearWait) then
+				run.RareDone = true
+				handled[Chest.Key(rare)] = true
+				if Chest.CanOpen(cfg, rare) then
+					collect(rare, RARE_ATTEMPTS)
+				end
+			elseif not waitingForChests(now) then
+				if normal then
+					handled[Chest.Key(normal)] = true
+				end
+				if rare then
+					handled[Chest.Key(rare)] = true
+				end
+				setState("retry", run.ChestOpened and "chests opened" or "no chest to open")
+			end
+
+		elseif state == "retry" then
+			if scan then
+				if not enemies then
+					run.Cleared = true
+				elseif run.Cleared and now - run.At > 10 then
+					setState("fighting", "enemies came back")
+				end
+			end
+			if state == "retry" and cfg.AutoRetry and now >= retryReadyAt() then
+				run.Votes += 1
+				run.VoteAt = now
+				raids.LastRetryVoteAt = now
+				Log.Add("Retry vote #%d", run.Votes)
+				Remotes.Fire("MatchResults_SetVote", "retry", 1)
+			end
+		end
+
+		task.wait(0.25)
+	end
+
+	raids.ChestPending = false
+	raids.Busy = false
+end
+
+return Flow
+end
+
 modules["src/features/raids/Stage"] = function(...)
 local Import = ...
 local Remotes = Import("src/core/Remotes")
 local CardScreen = Import("src/features/raids/CardScreen")
+local Flow = Import("src/features/raids/Flow")
 local Packs = Import("src/game/Packs")
-local Log = Import("src/core/Log")
 local MatchUI = Import("src/game/MatchUI")
-local RewardsPopup = Import("src/game/RewardsPopup")
+local RaidEvents = Import("src/game/RaidEvents")
+local Log = Import("src/core/Log")
 
+-- Between stages the game opens the card vote (RaidIntermission). The game's own order is
+--   Raid_VoteCard(card) -> Raid_ReadyNextStage() -> TeleportTransition_Begin (next stage)
+-- and in a solo run the stage changes as soon as Ready arrives, so Ready is only sent
+-- after the card vote (and after the last gold drops were claimed).
 local Stage = {}
 
-local FALLBACK_VOTE_INTERVAL = 3
-local lastFallbackVote = -math.huge
-local lastScreenPick = nil
+local IDLE_RETRY = 10
+local INTERMISSION_TIMEOUT = 30
+
+function Stage.VoteCard(card)
+	Log.Add("Card vote: %s", tostring(card))
+	Remotes.Fire("Raid_VoteCard", card)
+end
 
 function Stage.ReadyNext()
+	Log.Add("Ready for next stage")
 	Remotes.Fire("Raid_ReadyNextStage")
 end
 
--- Votes for the highest-priority card. When the card screen is readable, only the best
--- card on screen is voted. Otherwise every card is voted from lowest to highest priority,
--- so the last valid vote is always the highest-priority card that was offered.
-function Stage.VoteCards(priority)
-	local screenPick, screenOpen = CardScreen.Pick(priority)
-	if screenOpen then
-		if screenPick ~= lastScreenPick then
-			lastScreenPick = screenPick
-			Log.Add("Card vote: %s", tostring(screenPick))
-		end
-		if screenPick then
-			Remotes.Fire("Raid_VoteCard", screenPick)
-		end
-		return true
+-- Used only when the card screen cannot be read: votes every card from lowest to highest
+-- priority, so the last valid vote is the best card that was offered
+local function voteAll(priority)
+	for i = #priority, 1, -1 do
+		Remotes.Fire("Raid_VoteCard", priority[i])
 	end
-	lastScreenPick = nil
-
-	if os.clock() - lastFallbackVote >= FALLBACK_VOTE_INTERVAL then
-		lastFallbackVote = os.clock()
-		for i = #priority, 1, -1 do
-			Remotes.Fire("Raid_VoteCard", priority[i])
-		end
-	end
-	return false
 end
 
-function Stage.VoteRetry()
-	Remotes.Fire("MatchResults_SetVote", "retry", 1)
+local function isOngoingStage()
+	if RaidEvents.Outcome or RaidEvents.Status ~= "ongoing" then
+		return false
+	end
+	local label = MatchUI.GetStageLabel()
+	return label == nil or string.find(string.lower(label), "boss", 1, true) == nil
 end
 
 function Stage.Run(raids)
 	local cfg = raids.Config
-	while raids:IsRunning() do
-		if raids:IsValidPlace() then
-			if cfg.AutoStage then Stage.ReadyNext() end
-			if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
-			task.wait(cfg.StageCycleInterval)
-		else
-			task.wait(1)
-		end
-	end
-end
-
--- Retry votes while the match is over. First vote right away, then a few quick re-votes,
--- then one every RetrySlowDelay (covers the 15 raids/hour limit: the vote keeps being
--- sent until the cooldown ends and the replay goes through). Never votes while a new
--- match is running (HUD timer moving) or right after a rewards popup.
-function Stage.RunRetry(raids)
-	local cfg = raids.Config
-	local votes = 0
-	local voteAt = 0
-	local voteTimer = nil
-	local popupGeneration = RewardsPopup.Generation
-	local popupAt = -math.huge
-	local limitLogged = false
+	local screen = nil
+	local idleSince = nil
+	local lastIdleAction = -math.huge
+	local lastScan = -math.huge
 
 	while raids:IsRunning() do
-		if RewardsPopup.Generation ~= popupGeneration then
-			popupGeneration = RewardsPopup.Generation
-			popupAt = os.clock()
+		local now = os.clock()
+		local active = Flow.IsRaidActive(raids)
+		local offered = active and CardScreen.GetOffered() or nil
+
+		-- the intermission lasts until the stage changes, even if the cards hide after the vote
+		if screen and (
+			not active
+			or RaidEvents.Outcome
+			or RaidEvents.TransitionAt > screen.OpenedAt
+			or MatchUI.GetStageLabel() ~= screen.Label
+			or now - screen.SeenAt > INTERMISSION_TIMEOUT
+			or (not offered and Packs.FindNearestEnemy() ~= nil)
+		) then
+			screen = nil
 		end
 
-		local allowed = raids.RetryAllowed and not raids.ChestPending and not raids.Busy
-		if allowed and Packs.FindNearestEnemy() ~= nil then
-			allowed = raids.DefeatAt ~= nil
-		end
-
-		if not allowed then
-			votes = 0
-			limitLogged = false
-		elseif cfg.AutoRetry and raids:IsValidPlace() then
-			local now = os.clock()
-			local timer = MatchUI.GetTimerSeconds()
-			local delay = votes < cfg.RetryQuickVotes and cfg.RetryRevoteDelay or cfg.RetrySlowDelay
-			local timerMoved = votes > 0 and timer ~= nil and voteTimer ~= nil and timer ~= voteTimer
-			local recentPopup = now - popupAt < cfg.RetryPopupGrace
-
-			if votes == 0 or (now - voteAt >= delay and not timerMoved and not recentPopup) then
-				votes += 1
-				voteAt = now
-				voteTimer = timer
-				raids.LastRetryVoteAt = now
-				if votes > cfg.RetryQuickVotes and not limitLogged then
-					limitLogged = true
-					Log.Add("Replay not starting (raid limit?), retrying every %ds", cfg.RetrySlowDelay)
-				end
-				Log.Add("Retry vote #%d sent (timer %s)", votes, tostring(timer))
-				Stage.VoteRetry()
+		if offered then
+			idleSince = nil
+			if not screen then
+				screen = { OpenedAt = now, SeenAt = now, Label = MatchUI.GetStageLabel(), VotedAt = nil, VoteAt = -math.huge, ReadyAt = -math.huge }
+				Log.Add("Card screen open: %s", table.concat(offered, ", "))
+			end
+			screen.SeenAt = now
+			if cfg.AutoCard and now - screen.VoteAt >= cfg.ReadyRetryDelay then
+				Stage.VoteCard(CardScreen.Choose(offered, cfg.CardPriority))
+				screen.VotedAt = now
+				screen.VoteAt = now
+				screen.ReadyAt = -math.huge
 			end
 		end
+
+		if screen then
+			local canReady = cfg.AutoStage
+				and now - screen.ReadyAt >= cfg.ReadyRetryDelay
+				and (screen.VotedAt ~= nil or now - screen.OpenedAt >= cfg.ManualCardTime)
+				and now - (screen.VotedAt or screen.OpenedAt) >= cfg.ReadyDelay
+				and now - RaidEvents.LastDropAt >= cfg.DropClaimWait
+			if canReady then
+				screen.ReadyAt = now
+				Stage.ReadyNext()
+			end
+		elseif (cfg.AutoCard or cfg.AutoStage) and now - lastScan >= 1 then
+			-- Fallback when the card screen cannot be read: the stage is over (no enemies for
+			-- a while, not the boss), so vote and ready blindly every few seconds
+			lastScan = now
+			local idle = active and isOngoingStage() and Packs.FindNearestEnemy() == nil
+			if not idle then
+				idleSince = nil
+			else
+				idleSince = idleSince or now
+				local quietFor = now - math.max(idleSince, RaidEvents.TransitionAt, RaidEvents.RunStartedAt)
+				if quietFor >= cfg.StageIdleFallback and now - lastIdleAction >= IDLE_RETRY then
+					lastIdleAction = now
+					Log.Add("No card screen and no enemies, using the stage fallback")
+					if cfg.AutoCard then
+						voteAll(cfg.CardPriority)
+					end
+					if cfg.AutoStage then
+						task.wait(cfg.ReadyDelay)
+						Stage.ReadyNext()
+					end
+				end
+			end
+		end
+
 		task.wait(0.25)
 	end
 end
@@ -1760,19 +1824,19 @@ end
 modules["src/features/raids/init"] = function(...)
 local Import = ...
 local Resolver = Import("src/game/EntityResolver")
+local RaidEvents = Import("src/game/RaidEvents")
+local RewardsPopup = Import("src/game/RewardsPopup")
 local Combat = Import("src/features/raids/Combat")
 local Stage = Import("src/features/raids/Stage")
-local Chest = Import("src/features/raids/Chest")
+local Flow = Import("src/features/raids/Flow")
+local Dismiss = Import("src/features/raids/Dismiss")
 
 local Raids = {
 	Name = "Raids",
 	Config = Import("src/features/raids/Config"),
 	_running = false,
-	RetryRequested = false,
 	Busy = false,
 	ChestPending = false,
-	RetryAllowed = false,
-	DefeatAt = nil,
 	LastRetryVoteAt = -math.huge,
 	MatchState = "fighting",
 	StateSince = 0,
@@ -1782,6 +1846,10 @@ function Raids:Init(app)
 	self.App = app
 	if self:IsValidPlace() then
 		task.spawn(Resolver.Init)
+		task.spawn(RaidEvents.Init, app)
+		task.spawn(function()
+			pcall(RewardsPopup.Init, app)
+		end)
 	end
 	self:Start()
 end
@@ -1799,13 +1867,12 @@ function Raids:Start()
 	self._running = true
 	task.spawn(Combat.Run, self)
 	task.spawn(Stage.Run, self)
-	task.spawn(Stage.RunRetry, self)
-	task.spawn(Chest.Run, self)
+	task.spawn(Flow.Run, self)
+	task.spawn(Dismiss.Run, self)
 end
 
-function Raids:RequestRetry()
-	self.RetryRequested = true
-end
+-- Kept for the webhook: the retry is decided by the raid flow itself
+function Raids:RequestRetry() end
 
 function Raids:Stop()
 	self._running = false
@@ -3364,7 +3431,6 @@ end
 modules["src/game/MatchUI"] = function(...)
 local Import = ...
 local Services = Import("src/core/Services")
-local Log = Import("src/core/Log")
 
 local MatchUI = {}
 
@@ -3454,107 +3520,6 @@ function MatchUI.IsDefeatShown()
 		end)
 	end
 	return shown
-end
-
--- Records the last match end signal: { At = os.clock(), Outcome = "VICTORY" | "DEFEAT" | nil }
-MatchUI.LastEnd = nil
-local watching = false
-
-local function markEnd(outcome, source)
-	Log.Add("End signal: %s from %s", tostring(outcome), tostring(source))
-	local last = MatchUI.LastEnd
-	if last and os.clock() - last.At < 3 then
-		last.Outcome = last.Outcome or outcome
-		return
-	end
-	MatchUI.LastEnd = { At = os.clock(), Outcome = outcome }
-end
-
-local function parseOutcome(data)
-	local raw = type(data) == "table" and tostring(data.outcome or data.result or data.status or data.victory or "") or tostring(data)
-	raw = string.lower(raw)
-	if raw == "true" or string.find(raw, "win") or string.find(raw, "vic") then
-		return "VICTORY"
-	elseif raw == "false" or string.find(raw, "los") or string.find(raw, "def") or string.find(raw, "fail") then
-		return "DEFEAT"
-	end
-	return nil
-end
-
-function MatchUI.Watch(app)
-	if watching then
-		return
-	end
-	watching = true
-
-	local network = Services.ReplicatedStorage:FindFirstChild("Network")
-	for _, name in ipairs({ "Lobby_Notice", "Departure_Refused", "MatchResults_VoteState" }) do
-		local notice = network and network:FindFirstChild(name)
-		if notice and notice:IsA("RemoteEvent") then
-			app:Connect(notice.OnClientEvent, function(...)
-				local parts = {}
-				for _, value in ipairs({ ... }) do
-					if type(value) == "table" then
-						local fields = {}
-						for key, item in pairs(value) do
-							table.insert(fields, tostring(key) .. "=" .. tostring(item))
-						end
-						table.insert(parts, "{" .. table.concat(fields, ", ") .. "}")
-					else
-						table.insert(parts, tostring(value))
-					end
-				end
-				Log.Add("%s: %s", name, table.concat(parts, " | "))
-			end)
-		end
-	end
-	local remote = network and network:FindFirstChild("MatchResults_OutcomeBanner")
-	if remote and remote:IsA("RemoteEvent") then
-		app:Connect(remote.OnClientEvent, function(data)
-			markEnd(parseOutcome(data), "remote")
-		end)
-	end
-
-	local gui = Services.LocalPlayer:WaitForChild("PlayerGui")
-	local matchGui = gui:WaitForChild("MatchResults")
-	local root = matchGui:WaitForChild("MatchResultsRoot")
-
-	local frame = root:WaitForChild("MatchResults", 30)
-	if frame then
-		app:Connect(frame:GetPropertyChangedSignal("Visible"), function()
-			if frame.Visible then
-				markEnd(nil, "results window")
-			end
-		end)
-	end
-
-	pcall(function()
-		local fade = root:WaitForChild("VictoryBanner", 30).Text.ClipFrame.FadeGroup
-		local previous = fade.GroupTransparency
-		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			local value = fade.GroupTransparency
-			if value < 0.5 and value < previous then
-				markEnd("VICTORY", "victory banner")
-			end
-			previous = value
-		end)
-	end)
-
-	pcall(function()
-		local fade = root:WaitForChild("LossBanner", 30).ClipFrame.FadeGroup
-		local previous = fade.GroupTransparency
-		app:Connect(fade:GetPropertyChangedSignal("GroupTransparency"), function()
-			local value = fade.GroupTransparency
-			if value < 0.5 and value < previous then
-				markEnd("DEFEAT", "loss banner")
-			end
-			previous = value
-		end)
-	end)
-end
-
-function MatchUI.HasEnded()
-	return MatchUI.IsResultsOpen() == true or MatchUI.HasOutcomeBanner()
 end
 
 return MatchUI
@@ -3902,6 +3867,234 @@ function Prompts.Fire(prompt, isDone)
 end
 
 return Prompts
+end
+
+modules["src/game/RaidEvents"] = function(...)
+local Import = ...
+local Services = Import("src/core/Services")
+local Log = Import("src/core/Log")
+
+-- Match state as the server reports it (ReplicatedStorage.Network), in the order seen in a raid:
+--   MatchResults_Snapshot      every few seconds: runId, gamemodeId, status ("ongoing" / "victory"), chestWaiting
+--   AwardDrops                 gold drops, claimed by the game about 2s later
+--   TeleportTransition_Begin   next stage (after Raid_ReadyNextStage) or replay accepted
+--   MatchResults_OutcomeBanner ("victory") when the boss dies
+--   ResourcesGet_Show          reward popup; chests use popupId "chest:<ChestId>"
+--   MatchResults_Open(true)    results window, after the chest popup is dismissed
+--   MatchResults_VoteState     replay votes
+--   Gamemode_RunReset(runId)   a new run started
+local RaidEvents = {
+	RunId = nil,
+	GamemodeId = nil,
+	ActivityId = nil,
+	Status = nil,
+	ChestWaiting = nil,
+	Outcome = nil,
+	EndedAt = -math.huge,
+	RunStartedAt = -math.huge,
+	SnapshotAt = -math.huge,
+	TransitionAt = -math.huge,
+	ResultsOpenAt = -math.huge,
+	LastDropAt = -math.huge,
+	VoteSeenAt = -math.huge,
+	RefusedAt = -math.huge,
+	LastPopupId = nil,
+	Popups = {},
+}
+
+local finished = {}
+local popupCount = 0
+local initialized = false
+
+local function describe(...)
+	local parts = {}
+	for i = 1, select("#", ...) do
+		local value = select(i, ...)
+		if type(value) == "table" then
+			local fields = {}
+			for key, item in pairs(value) do
+				table.insert(fields, tostring(key) .. "=" .. (type(item) == "table" and "{...}" or tostring(item)))
+			end
+			table.insert(parts, "{" .. table.concat(fields, ", ") .. "}")
+		else
+			table.insert(parts, tostring(value))
+		end
+	end
+	return table.concat(parts, " | ")
+end
+
+function RaidEvents.ParseOutcome(status)
+	if status == nil then
+		return nil
+	end
+	local text = string.lower(tostring(status))
+	if text == "" or text == "ongoing" then
+		return nil
+	end
+	for _, word in ipairs({ "vic", "win", "clear", "success", "complete" }) do
+		if string.find(text, word, 1, true) then
+			return "VICTORY"
+		end
+	end
+	return "DEFEAT"
+end
+
+-- true for raids, false for other modes (Infinite Tower), nil before the first snapshot
+function RaidEvents.IsRaid()
+	if not RaidEvents.GamemodeId then
+		return nil
+	end
+	return string.find(string.lower(RaidEvents.GamemodeId), "raid", 1, true) ~= nil
+end
+
+-- force: used by the fallbacks, ends the run even if an older end is still stored
+function RaidEvents.MarkEnded(outcome, source, force)
+	if not outcome or (RaidEvents.Outcome and not force) then
+		return false
+	end
+	RaidEvents.Outcome = outcome
+	RaidEvents.EndedAt = os.clock()
+	if RaidEvents.RunId then
+		finished[RaidEvents.RunId] = true
+	end
+	Log.Add("Run %s ended: %s (%s)", tostring(RaidEvents.RunId), outcome, source)
+	return true
+end
+
+local function startRun(runId, source)
+	RaidEvents.RunId = runId
+	RaidEvents.Outcome = nil
+	RaidEvents.ChestWaiting = nil
+	RaidEvents.RunStartedAt = os.clock()
+	Log.Add("Run started %s (%s)", tostring(runId), source)
+end
+
+local handlers = {}
+
+function handlers.MatchResults_Snapshot(data)
+	if type(data) ~= "table" then
+		return
+	end
+	local runId = data.runId ~= nil and tostring(data.runId) or nil
+	if runId and runId ~= RaidEvents.RunId and finished[runId] then
+		return
+	end
+
+	local outcome = RaidEvents.ParseOutcome(data.status)
+	if runId and runId ~= RaidEvents.RunId then
+		if RaidEvents.RunId == nil then
+			RaidEvents.RunId = runId
+		elseif outcome then
+			RaidEvents.RunId = runId
+			RaidEvents.Outcome = nil
+		else
+			startRun(runId, "snapshot")
+		end
+	end
+
+	RaidEvents.SnapshotAt = os.clock()
+	RaidEvents.GamemodeId = data.gamemodeId ~= nil and tostring(data.gamemodeId) or RaidEvents.GamemodeId
+	RaidEvents.ActivityId = data.activityId ~= nil and tostring(data.activityId) or RaidEvents.ActivityId
+	RaidEvents.Status = data.status ~= nil and tostring(data.status) or nil
+	RaidEvents.ChestWaiting = data.chestWaiting
+
+	if outcome then
+		RaidEvents.MarkEnded(outcome, "snapshot " .. tostring(data.status))
+	end
+	if RaidEvents.Outcome and RaidEvents.RunId then
+		finished[RaidEvents.RunId] = true
+	end
+end
+
+function handlers.MatchResults_OutcomeBanner(outcome)
+	RaidEvents.MarkEnded(RaidEvents.ParseOutcome(outcome), "banner " .. tostring(outcome))
+end
+
+function handlers.Gamemode_RunReset(runId)
+	startRun(runId ~= nil and tostring(runId) or nil, "run reset")
+end
+
+function handlers.TeleportTransition_Begin(_, info)
+	RaidEvents.TransitionAt = os.clock()
+	Log.Add("Transition to %s", type(info) == "table" and tostring(info.activityId) or "?")
+end
+
+function handlers.MatchResults_Open(open)
+	if open then
+		RaidEvents.ResultsOpenAt = os.clock()
+		Log.Add("Results window opened")
+	end
+end
+
+function handlers.MatchResults_VoteState(state)
+	if type(state) ~= "table" then
+		return
+	end
+	local mine = nil
+	if type(state.votes) == "table" then
+		for _, vote in pairs(state.votes) do
+			if type(vote) == "table" and tonumber(vote.userId) == Services.LocalPlayer.UserId then
+				mine = vote
+			end
+		end
+	end
+	if mine then
+		RaidEvents.VoteSeenAt = os.clock()
+	end
+	Log.Add("Vote state: phase=%s outcome=%s mine=%s", tostring(state.phase), tostring(state.outcome), mine and tostring(mine.option) or "none")
+end
+
+function handlers.ResourcesGet_Show(_, meta)
+	local popupId = type(meta) == "table" and meta.popupId or nil
+	if popupId == nil then
+		return
+	end
+	popupId = tostring(popupId)
+	popupCount += 1
+	if popupCount > 50 then
+		popupCount = 0
+		table.clear(RaidEvents.Popups)
+	end
+	RaidEvents.Popups[popupId] = os.clock()
+	RaidEvents.LastPopupId = popupId
+	Log.Add("Rewards popup %s", popupId)
+end
+
+function handlers.AwardDrops()
+	RaidEvents.LastDropAt = os.clock()
+end
+
+function handlers.Departure_Refused(...)
+	RaidEvents.RefusedAt = os.clock()
+	Log.Add("Departure refused: %s", describe(...))
+end
+
+function handlers.Lobby_Notice(...)
+	Log.Add("Notice: %s", describe(...))
+end
+
+function RaidEvents.Init(app)
+	if initialized then
+		return
+	end
+	initialized = true
+	local network = Services.ReplicatedStorage:WaitForChild("Network", 30)
+	if not network then
+		return
+	end
+	for name, handler in pairs(handlers) do
+		task.spawn(function()
+			local remote = network:WaitForChild(name, 30)
+			if remote and remote:IsA("RemoteEvent") and app.Running then
+				app:Connect(remote.OnClientEvent, function(...)
+					pcall(handler, ...)
+				end)
+			end
+		end)
+	end
+end
+
+return RaidEvents
 end
 
 modules["src/game/RewardsPopup"] = function(...)

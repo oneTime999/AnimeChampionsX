@@ -1,111 +1,120 @@
 local Import = ...
 local Remotes = Import("src/core/Remotes")
 local CardScreen = Import("src/features/raids/CardScreen")
+local Flow = Import("src/features/raids/Flow")
 local Packs = Import("src/game/Packs")
-local Log = Import("src/core/Log")
 local MatchUI = Import("src/game/MatchUI")
-local RewardsPopup = Import("src/game/RewardsPopup")
+local RaidEvents = Import("src/game/RaidEvents")
+local Log = Import("src/core/Log")
 
+-- Between stages the game opens the card vote (RaidIntermission). The game's own order is
+--   Raid_VoteCard(card) -> Raid_ReadyNextStage() -> TeleportTransition_Begin (next stage)
+-- and in a solo run the stage changes as soon as Ready arrives, so Ready is only sent
+-- after the card vote (and after the last gold drops were claimed).
 local Stage = {}
 
-local FALLBACK_VOTE_INTERVAL = 3
-local lastFallbackVote = -math.huge
-local lastScreenPick = nil
+local IDLE_RETRY = 10
+local INTERMISSION_TIMEOUT = 30
+
+function Stage.VoteCard(card)
+	Log.Add("Card vote: %s", tostring(card))
+	Remotes.Fire("Raid_VoteCard", card)
+end
 
 function Stage.ReadyNext()
+	Log.Add("Ready for next stage")
 	Remotes.Fire("Raid_ReadyNextStage")
 end
 
--- Votes for the highest-priority card. When the card screen is readable, only the best
--- card on screen is voted. Otherwise every card is voted from lowest to highest priority,
--- so the last valid vote is always the highest-priority card that was offered.
-function Stage.VoteCards(priority)
-	local screenPick, screenOpen = CardScreen.Pick(priority)
-	if screenOpen then
-		if screenPick ~= lastScreenPick then
-			lastScreenPick = screenPick
-			Log.Add("Card vote: %s", tostring(screenPick))
-		end
-		if screenPick then
-			Remotes.Fire("Raid_VoteCard", screenPick)
-		end
-		return true
+-- Used only when the card screen cannot be read: votes every card from lowest to highest
+-- priority, so the last valid vote is the best card that was offered
+local function voteAll(priority)
+	for i = #priority, 1, -1 do
+		Remotes.Fire("Raid_VoteCard", priority[i])
 	end
-	lastScreenPick = nil
-
-	if os.clock() - lastFallbackVote >= FALLBACK_VOTE_INTERVAL then
-		lastFallbackVote = os.clock()
-		for i = #priority, 1, -1 do
-			Remotes.Fire("Raid_VoteCard", priority[i])
-		end
-	end
-	return false
 end
 
-function Stage.VoteRetry()
-	Remotes.Fire("MatchResults_SetVote", "retry", 1)
+local function isOngoingStage()
+	if RaidEvents.Outcome or RaidEvents.Status ~= "ongoing" then
+		return false
+	end
+	local label = MatchUI.GetStageLabel()
+	return label == nil or string.find(string.lower(label), "boss", 1, true) == nil
 end
 
 function Stage.Run(raids)
 	local cfg = raids.Config
-	while raids:IsRunning() do
-		if raids:IsValidPlace() then
-			if cfg.AutoStage then Stage.ReadyNext() end
-			if cfg.AutoCard then Stage.VoteCards(cfg.CardPriority) end
-			task.wait(cfg.StageCycleInterval)
-		else
-			task.wait(1)
-		end
-	end
-end
-
--- Retry votes while the match is over. First vote right away, then a few quick re-votes,
--- then one every RetrySlowDelay (covers the 15 raids/hour limit: the vote keeps being
--- sent until the cooldown ends and the replay goes through). Never votes while a new
--- match is running (HUD timer moving) or right after a rewards popup.
-function Stage.RunRetry(raids)
-	local cfg = raids.Config
-	local votes = 0
-	local voteAt = 0
-	local voteTimer = nil
-	local popupGeneration = RewardsPopup.Generation
-	local popupAt = -math.huge
-	local limitLogged = false
+	local screen = nil
+	local idleSince = nil
+	local lastIdleAction = -math.huge
+	local lastScan = -math.huge
 
 	while raids:IsRunning() do
-		if RewardsPopup.Generation ~= popupGeneration then
-			popupGeneration = RewardsPopup.Generation
-			popupAt = os.clock()
+		local now = os.clock()
+		local active = Flow.IsRaidActive(raids)
+		local offered = active and CardScreen.GetOffered() or nil
+
+		-- the intermission lasts until the stage changes, even if the cards hide after the vote
+		if screen and (
+			not active
+			or RaidEvents.Outcome
+			or RaidEvents.TransitionAt > screen.OpenedAt
+			or MatchUI.GetStageLabel() ~= screen.Label
+			or now - screen.SeenAt > INTERMISSION_TIMEOUT
+			or (not offered and Packs.FindNearestEnemy() ~= nil)
+		) then
+			screen = nil
 		end
 
-		local allowed = raids.RetryAllowed and not raids.ChestPending and not raids.Busy
-		if allowed and Packs.FindNearestEnemy() ~= nil then
-			allowed = raids.DefeatAt ~= nil
-		end
-
-		if not allowed then
-			votes = 0
-			limitLogged = false
-		elseif cfg.AutoRetry and raids:IsValidPlace() then
-			local now = os.clock()
-			local timer = MatchUI.GetTimerSeconds()
-			local delay = votes < cfg.RetryQuickVotes and cfg.RetryRevoteDelay or cfg.RetrySlowDelay
-			local timerMoved = votes > 0 and timer ~= nil and voteTimer ~= nil and timer ~= voteTimer
-			local recentPopup = now - popupAt < cfg.RetryPopupGrace
-
-			if votes == 0 or (now - voteAt >= delay and not timerMoved and not recentPopup) then
-				votes += 1
-				voteAt = now
-				voteTimer = timer
-				raids.LastRetryVoteAt = now
-				if votes > cfg.RetryQuickVotes and not limitLogged then
-					limitLogged = true
-					Log.Add("Replay not starting (raid limit?), retrying every %ds", cfg.RetrySlowDelay)
-				end
-				Log.Add("Retry vote #%d sent (timer %s)", votes, tostring(timer))
-				Stage.VoteRetry()
+		if offered then
+			idleSince = nil
+			if not screen then
+				screen = { OpenedAt = now, SeenAt = now, Label = MatchUI.GetStageLabel(), VotedAt = nil, VoteAt = -math.huge, ReadyAt = -math.huge }
+				Log.Add("Card screen open: %s", table.concat(offered, ", "))
+			end
+			screen.SeenAt = now
+			if cfg.AutoCard and now - screen.VoteAt >= cfg.ReadyRetryDelay then
+				Stage.VoteCard(CardScreen.Choose(offered, cfg.CardPriority))
+				screen.VotedAt = now
+				screen.VoteAt = now
+				screen.ReadyAt = -math.huge
 			end
 		end
+
+		if screen then
+			local canReady = cfg.AutoStage
+				and now - screen.ReadyAt >= cfg.ReadyRetryDelay
+				and (screen.VotedAt ~= nil or now - screen.OpenedAt >= cfg.ManualCardTime)
+				and now - (screen.VotedAt or screen.OpenedAt) >= cfg.ReadyDelay
+				and now - RaidEvents.LastDropAt >= cfg.DropClaimWait
+			if canReady then
+				screen.ReadyAt = now
+				Stage.ReadyNext()
+			end
+		elseif (cfg.AutoCard or cfg.AutoStage) and now - lastScan >= 1 then
+			-- Fallback when the card screen cannot be read: the stage is over (no enemies for
+			-- a while, not the boss), so vote and ready blindly every few seconds
+			lastScan = now
+			local idle = active and isOngoingStage() and Packs.FindNearestEnemy() == nil
+			if not idle then
+				idleSince = nil
+			else
+				idleSince = idleSince or now
+				local quietFor = now - math.max(idleSince, RaidEvents.TransitionAt, RaidEvents.RunStartedAt)
+				if quietFor >= cfg.StageIdleFallback and now - lastIdleAction >= IDLE_RETRY then
+					lastIdleAction = now
+					Log.Add("No card screen and no enemies, using the stage fallback")
+					if cfg.AutoCard then
+						voteAll(cfg.CardPriority)
+					end
+					if cfg.AutoStage then
+						task.wait(cfg.ReadyDelay)
+						Stage.ReadyNext()
+					end
+				end
+			end
+		end
+
 		task.wait(0.25)
 	end
 end
