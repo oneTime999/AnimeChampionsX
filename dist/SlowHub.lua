@@ -249,10 +249,10 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.9.0",
+	Version = "2.9.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
-	BetaUsers = { "do_one99" },
+	BetaUsers = { "z16qe2" },
 }
 
 function Info.IsBeta()
