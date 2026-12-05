@@ -23,12 +23,6 @@ function SettingsTab:Build(win, app, Fluent)
 					performance:SetLowGraphics(v)
 				end
 			end)
-		perf:AddToggle("Perf_Disable3D", { Title = "Disable 3D Rendering", Default = false })
-			:OnChanged(function(v)
-				if v ~= performance.Disable3D then
-					performance:SetDisable3D(v)
-				end
-			end)
 	end
 
 	local rejoin = app:Get("rejoin")

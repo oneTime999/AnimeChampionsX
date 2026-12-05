@@ -1,12 +1,12 @@
 local Import = ...
 local Services = Import("src/core/Services")
 
--- Client-side performance mode. Only visual objects are touched; prompts, GUIs used by
+-- Client-side performance mode: no effects, shadows, textures or materials (everything plain
+-- plastic). Only visual objects are touched; prompts, GUIs used by
 -- the farm (HUD, cards, rewards, results) and game logic are left alone.
 local Performance = {
 	Name = "Performance",
 	LowGraphics = false,
-	Disable3D = false,
 }
 
 local EFFECT_CLASSES = {
@@ -31,6 +31,7 @@ local POST_EFFECTS = {
 local HIDDEN_GUIS = { "ScreenBillboards" }
 
 local saved = setmetatable({}, { __mode = "k" })
+local detached = {}
 local lightingSaved = nil
 local addedConnection = nil
 
@@ -48,8 +49,22 @@ local function lowerObject(object)
 		pcall(remember, object, "Enabled", false)
 	elseif class == "Decal" or class == "Texture" then
 		pcall(remember, object, "Transparency", 1)
+	elseif class == "SurfaceAppearance" then
+		local parent = object.Parent
+		if parent and pcall(function()
+			object.Parent = nil
+		end) then
+			table.insert(detached, { Object = object, Parent = parent })
+		end
+	elseif class == "SpecialMesh" then
+		pcall(remember, object, "TextureId", "")
 	elseif object:IsA("BasePart") then
 		pcall(remember, object, "CastShadow", false)
+		pcall(remember, object, "Material", Enum.Material.SmoothPlastic)
+		pcall(remember, object, "Reflectance", 0)
+		if class == "MeshPart" then
+			pcall(remember, object, "TextureID", "")
+		end
 	elseif class == "Explosion" then
 		pcall(remember, object, "Visible", false)
 	end
@@ -145,6 +160,14 @@ function Performance:SetLowGraphics(enabled)
 			end
 		end
 		table.clear(saved)
+		for _, entry in ipairs(detached) do
+			pcall(function()
+				if entry.Parent and entry.Parent.Parent then
+					entry.Object.Parent = entry.Parent
+				end
+			end)
+		end
+		table.clear(detached)
 		if lightingSaved then
 			pcall(function()
 				Services.Lighting.GlobalShadows = lightingSaved.GlobalShadows
@@ -158,13 +181,6 @@ function Performance:SetLowGraphics(enabled)
 	end
 end
 
-function Performance:SetDisable3D(enabled)
-	self.Disable3D = enabled
-	pcall(function()
-		Services.RunService:Set3dRenderingEnabled(not enabled)
-	end)
-end
-
 function Performance:Init(app)
 	self.App = app
 end
@@ -172,9 +188,6 @@ end
 function Performance:Stop()
 	if self.LowGraphics then
 		self:SetLowGraphics(false)
-	end
-	if self.Disable3D then
-		self:SetDisable3D(false)
 	end
 end
 

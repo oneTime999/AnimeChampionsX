@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.17.0",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Removed Disable 3D Rendering (caused crashes)",
+			"Low Graphics now also removes textures and materials (plain plastic) for better performance",
+		},
+	},
+	{
 		Version = "2.16.4",
 		Date = "Dec 5, 2026",
 		Changes = {
