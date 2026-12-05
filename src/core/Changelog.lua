@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.2",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Dropdown lists are compact and scroll instead of covering the screen",
+			"Removed Raid status and Copy raid log buttons",
+		},
+	},
+	{
 		Version = "2.10.1",
 		Date = "Dec 4, 2026",
 		Changes = {

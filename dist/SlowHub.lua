@@ -99,6 +99,14 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.2",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Dropdown lists are compact and scroll instead of covering the screen",
+			"Removed Raid status and Copy raid log buttons",
+		},
+	},
+	{
 		Version = "2.10.1",
 		Date = "Dec 4, 2026",
 		Changes = {
@@ -264,7 +272,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.10.1",
+	Version = "2.10.2",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -4173,29 +4181,7 @@ function RaidsTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.AutoChest = v end)
 	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
 		:OnChanged(function(v) cfg.AutoBigChest = v end)
-	farm:AddButton({
-		Title = "Raid status",
-		Callback = function()
-			local ok, info = pcall(function()
-				return app.Import("src/features/raids/Chest").Describe(cfg, raids)
-			end)
-			Fluent:Notify({ Title = "Raid status", Content = "Current raid state", SubContent = ok and info or "Error", Duration = 10 })
-		end,
-	})
 
-	farm:AddButton({
-		Title = "Copy raid log",
-		Callback = function()
-			local text = app.Import("src/core/Log").Text()
-			local copied = text ~= "" and type(setclipboard) == "function" and pcall(setclipboard, text)
-			Fluent:Notify({
-				Title = "Raid log",
-				Content = copied and "Copied to clipboard" or (text == "" and "Log is empty" or "Clipboard not supported"),
-				SubContent = "Also saved to Slow Hub/raid_log.txt",
-				Duration = 6,
-			})
-		end,
-	})
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })

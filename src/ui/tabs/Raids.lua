@@ -40,29 +40,7 @@ function RaidsTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.AutoChest = v end)
 	farm:AddToggle("Raids_AutoBigChest", { Title = "Auto Collect Big Chest", Default = cfg.AutoBigChest })
 		:OnChanged(function(v) cfg.AutoBigChest = v end)
-	farm:AddButton({
-		Title = "Raid status",
-		Callback = function()
-			local ok, info = pcall(function()
-				return app.Import("src/features/raids/Chest").Describe(cfg, raids)
-			end)
-			Fluent:Notify({ Title = "Raid status", Content = "Current raid state", SubContent = ok and info or "Error", Duration = 10 })
-		end,
-	})
 
-	farm:AddButton({
-		Title = "Copy raid log",
-		Callback = function()
-			local text = app.Import("src/core/Log").Text()
-			local copied = text ~= "" and type(setclipboard) == "function" and pcall(setclipboard, text)
-			Fluent:Notify({
-				Title = "Raid log",
-				Content = copied and "Copied to clipboard" or (text == "" and "Log is empty" or "Clipboard not supported"),
-				SubContent = "Also saved to Slow Hub/raid_log.txt",
-				Duration = 6,
-			})
-		end,
-	})
 
 	local stage = tab:AddSection("Stages")
 	stage:AddToggle("Raids_AutoStage", { Title = "Auto Next Stage", Default = cfg.AutoStage })
