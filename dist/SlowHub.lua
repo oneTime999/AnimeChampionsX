@@ -103,6 +103,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.1",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Webhook option: show the team's champion levels at the end of each raid (with levels gained)",
+		},
+	},
+	{
 		Version = "2.16.0",
 		Date = "Dec 5, 2026",
 		Changes = {
@@ -346,7 +353,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.16.0",
+	Version = "2.16.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -2998,6 +3005,7 @@ return {
 	SendOnVictory = true,
 	SendOnDefeat = true,
 	SendTower = true,
+	ShowLevels = false,
 	StatusEnabled = true,
 	StatusInterval = 600,
 	StatusResources = {
@@ -3162,6 +3170,19 @@ function Embed.Match(cfg, match, session, resources)
 			table.insert(children, text(table.concat(statLines, "\n")))
 			table.insert(children, separator())
 		end
+	end
+
+	if match.Team and #match.Team > 0 then
+		local teamLines = { "-# Team" }
+		for _, champion in ipairs(match.Team) do
+			local level = champion.Level and ("Lv " .. champion.Level) or "Lv ?"
+			if champion.Gained > 0 then
+				level ..= string.format(" (+%d)", champion.Gained)
+			end
+			table.insert(teamLines, line(e, string.format("**%s** %s", champion.Name, level)))
+		end
+		table.insert(children, text(table.concat(teamLines, "\n")))
+		table.insert(children, separator())
 	end
 
 	table.insert(children, text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))))
@@ -3634,6 +3655,45 @@ local function myMember(snapshot)
 	return first
 end
 
+-- Level shown on the champion's hotbar tile (HUD.Hotbar.ChampionBar.Tiles.<uid>, "Lv 54")
+local function hotbarLevel(uid)
+	local gui = Services.LocalPlayer:FindFirstChild("PlayerGui")
+	local hud = gui and gui:FindFirstChild("HUD")
+	local hotbar = hud and hud:FindFirstChild("Hotbar")
+	local bar = hotbar and hotbar:FindFirstChild("ChampionBar")
+	local tiles = bar and bar:FindFirstChild("Tiles")
+	local tile = tiles and tiles:FindFirstChild(uid)
+	local label = tile and tile:FindFirstChild("LevelLabel", true)
+	return label and label:IsA("TextLabel") and tonumber(string.match(label.Text, "(%d+)")) or nil
+end
+
+-- Equipped champions with their level, and the gain since the previous report
+function Webhook:ReadTeam()
+	local data = PlayerData.Get()
+	local equipped = data and type(data.EquippedChampions) == "table" and data.EquippedChampions or {}
+	local champions = data and type(data.Champions) == "table" and data.Champions or {}
+	self._levels = self._levels or {}
+	local team = {}
+	for index = 1, 10 do
+		local uid = equipped[index] or equipped[tostring(index)]
+		if uid == nil then
+			break
+		end
+		local champion = champions[uid]
+		local level = hotbarLevel(tostring(uid))
+		if type(champion) == "table" then
+			local previous = self._levels[uid]
+			table.insert(team, {
+				Name = prettyName(champion.id) .. (champion.shiny and " (Shiny)" or ""),
+				Level = level,
+				Gained = level and previous and level > previous and level - previous or 0,
+			})
+			self._levels[uid] = level or previous
+		end
+	end
+	return team
+end
+
 function Webhook:BuildMatch(pending)
 	local entry = pending.RunId and RaidEvents.Snapshots[pending.RunId] or nil
 	local snapshot = entry and entry.Data or {}
@@ -3683,6 +3743,7 @@ function Webhook:BuildMatch(pending)
 		Mvps = mvps,
 		Rewards = rewards,
 		Note = snapshot.rewardNote and tostring(snapshot.rewardNote) or nil,
+		Team = self.Config.ShowLevels and self:ReadTeam() or nil,
 	}
 end
 
@@ -5932,6 +5993,10 @@ function WebhookTab:Build(win, app, Fluent)
 				option:SetValue(v)
 			end
 		end)
+
+	tab:AddSection("Raid Report")
+		:AddToggle("Webhook_ShowLevels", { Title = "Show champion levels", Default = cfg.ShowLevels })
+		:OnChanged(function(v) cfg.ShowLevels = v end)
 
 	local status = tab:AddSection("Status Updates")
 	status:AddToggle("Webhook_Status", {

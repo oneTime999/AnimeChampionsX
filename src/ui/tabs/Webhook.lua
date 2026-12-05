@@ -34,6 +34,10 @@ function WebhookTab:Build(win, app, Fluent)
 			end
 		end)
 
+	tab:AddSection("Raid Report")
+		:AddToggle("Webhook_ShowLevels", { Title = "Show champion levels", Default = cfg.ShowLevels })
+		:OnChanged(function(v) cfg.ShowLevels = v end)
+
 	local status = tab:AddSection("Status Updates")
 	status:AddToggle("Webhook_Status", {
 		Title = "Send status every 10 min",

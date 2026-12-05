@@ -118,6 +118,19 @@ function Embed.Match(cfg, match, session, resources)
 		end
 	end
 
+	if match.Team and #match.Team > 0 then
+		local teamLines = { "-# Team" }
+		for _, champion in ipairs(match.Team) do
+			local level = champion.Level and ("Lv " .. champion.Level) or "Lv ?"
+			if champion.Gained > 0 then
+				level ..= string.format(" (+%d)", champion.Gained)
+			end
+			table.insert(teamLines, line(e, string.format("**%s** %s", champion.Name, level)))
+		end
+		table.insert(children, text(table.concat(teamLines, "\n")))
+		table.insert(children, separator())
+	end
+
 	table.insert(children, text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))))
 	table.insert(children, separator())
 

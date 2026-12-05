@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.1",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Webhook option: show the team's champion levels at the end of each raid (with levels gained)",
+		},
+	},
+	{
 		Version = "2.16.0",
 		Date = "Dec 5, 2026",
 		Changes = {

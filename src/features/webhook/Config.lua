@@ -9,6 +9,7 @@ return {
 	SendOnVictory = true,
 	SendOnDefeat = true,
 	SendTower = true,
+	ShowLevels = false,
 	StatusEnabled = true,
 	StatusInterval = 600,
 	StatusResources = {

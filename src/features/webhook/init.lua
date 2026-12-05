@@ -194,6 +194,45 @@ local function myMember(snapshot)
 	return first
 end
 
+-- Level shown on the champion's hotbar tile (HUD.Hotbar.ChampionBar.Tiles.<uid>, "Lv 54")
+local function hotbarLevel(uid)
+	local gui = Services.LocalPlayer:FindFirstChild("PlayerGui")
+	local hud = gui and gui:FindFirstChild("HUD")
+	local hotbar = hud and hud:FindFirstChild("Hotbar")
+	local bar = hotbar and hotbar:FindFirstChild("ChampionBar")
+	local tiles = bar and bar:FindFirstChild("Tiles")
+	local tile = tiles and tiles:FindFirstChild(uid)
+	local label = tile and tile:FindFirstChild("LevelLabel", true)
+	return label and label:IsA("TextLabel") and tonumber(string.match(label.Text, "(%d+)")) or nil
+end
+
+-- Equipped champions with their level, and the gain since the previous report
+function Webhook:ReadTeam()
+	local data = PlayerData.Get()
+	local equipped = data and type(data.EquippedChampions) == "table" and data.EquippedChampions or {}
+	local champions = data and type(data.Champions) == "table" and data.Champions or {}
+	self._levels = self._levels or {}
+	local team = {}
+	for index = 1, 10 do
+		local uid = equipped[index] or equipped[tostring(index)]
+		if uid == nil then
+			break
+		end
+		local champion = champions[uid]
+		local level = hotbarLevel(tostring(uid))
+		if type(champion) == "table" then
+			local previous = self._levels[uid]
+			table.insert(team, {
+				Name = prettyName(champion.id) .. (champion.shiny and " (Shiny)" or ""),
+				Level = level,
+				Gained = level and previous and level > previous and level - previous or 0,
+			})
+			self._levels[uid] = level or previous
+		end
+	end
+	return team
+end
+
 function Webhook:BuildMatch(pending)
 	local entry = pending.RunId and RaidEvents.Snapshots[pending.RunId] or nil
 	local snapshot = entry and entry.Data or {}
@@ -243,6 +282,7 @@ function Webhook:BuildMatch(pending)
 		Mvps = mvps,
 		Rewards = rewards,
 		Note = snapshot.rewardNote and tostring(snapshot.rewardNote) or nil,
+		Team = self.Config.ShowLevels and self:ReadTeam() or nil,
 	}
 end
 
