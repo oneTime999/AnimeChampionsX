@@ -6,6 +6,12 @@ return {
 		GoldMerchant = {},
 	},
 
+	Amount = {
+		RaidMerchant = 99,
+		TowerMerchant = 99,
+		GoldMerchant = 99,
+	},
+
 	Merchants = {
 		{ Id = "RaidMerchant", Title = "Raid Merchant", Currency = "raid_medal", CurrencyName = "Raid Medals" },
 		{ Id = "TowerMerchant", Title = "Tower Merchant", Currency = "tower_coin", CurrencyName = "Tower Coins" },

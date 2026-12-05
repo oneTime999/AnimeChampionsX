@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.15.0",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Tabs reorganized: Stat Reroll, Trait Reroll, Merchants, Rewards and Teleports have their own tabs",
+			"Merchants: choose how many of each item to buy (up to 99) for every merchant",
+		},
+	},
+	{
 		Version = "2.14.1",
 		Date = "Dec 5, 2026",
 		Changes = {

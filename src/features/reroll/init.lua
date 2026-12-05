@@ -13,7 +13,8 @@ local Reroll = {
 	Config = Import("src/features/reroll/Config"),
 	Active = nil,
 	Status = "Idle",
-	OnFinished = nil,
+	Messages = { stat = "Idle", trait = "Idle" },
+	Handlers = {},
 	_token = 0,
 }
 
@@ -376,9 +377,10 @@ function Reroll:_start(kind, runner)
 		if self._token == token then
 			self.Active = nil
 			self.Status = message
+			self.Messages[kind] = message
 			Log.Add("%s reroll: %s", kind, message)
-			if self.OnFinished then
-				pcall(self.OnFinished, kind, message)
+			if self.Handlers[kind] then
+				pcall(self.Handlers[kind], message)
 			end
 		end
 	end)
@@ -394,6 +396,9 @@ end
 
 function Reroll:Stop()
 	self._token += 1
+	if self.Active then
+		self.Messages[self.Active] = "Stopped"
+	end
 	self.Active = nil
 end
 

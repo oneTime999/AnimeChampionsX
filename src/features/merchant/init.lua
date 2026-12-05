@@ -7,7 +7,7 @@ local Log = Import("src/core/Log")
 
 -- Auto Buy. The game buys with PurchaseMerchantOffer(merchantId, offerIndex, quantity),
 -- offers come from Config.MerchantCatalog.get(merchantId).offers (price per pack, optional weeklyLimit).
--- The selected offers of a merchant split its currency evenly (same amount spent on each).
+-- Every cycle buys the chosen amount (up to 99) of each selected offer, in the game's order.
 local Merchant = {
 	Name = "Merchant",
 	Config = Import("src/features/merchant/Config"),
@@ -129,13 +129,13 @@ function Merchant:_buyFrom(data, entry)
 	end
 
 	local budget = PlayerData.Item(currency)
-	local share = budget / #wanted
+	local amount = math.clamp(math.floor(tonumber(cfg.Amount[entry.Id]) or cfg.MaxQuantity), 1, cfg.MaxQuantity)
 
 	for _, offer in ipairs(wanted) do
-		if not self:IsRunning() then
+		if not self:IsRunning() or not cfg.Enabled then
 			return
 		end
-		local quantity = math.min(math.floor(math.min(share, budget) / offer.Price), offer.Left, cfg.MaxQuantity)
+		local quantity = math.min(amount, math.floor(budget / offer.Price), offer.Left)
 		if quantity >= 1 then
 			if self:_purchase(entry.Id, currency, offer.Index, quantity) then
 				budget -= quantity * offer.Price

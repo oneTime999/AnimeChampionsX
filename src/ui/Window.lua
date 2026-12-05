@@ -9,11 +9,14 @@ local Window = {}
 local TABS = {
 	"src/ui/tabs/Main",
 	"src/ui/tabs/Summon",
-	"src/ui/tabs/Champions",
 	"src/ui/tabs/Raids",
 	"src/ui/tabs/Cards",
 	"src/ui/tabs/Tower",
-	"src/ui/tabs/Lobby",
+	"src/ui/tabs/StatReroll",
+	"src/ui/tabs/TraitReroll",
+	"src/ui/tabs/Merchants",
+	"src/ui/tabs/Rewards",
+	"src/ui/tabs/Teleports",
 	"src/ui/tabs/Webhook",
 	"src/ui/tabs/Settings",
 }

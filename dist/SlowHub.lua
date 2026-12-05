@@ -103,6 +103,14 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.15.0",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Tabs reorganized: Stat Reroll, Trait Reroll, Merchants, Rewards and Teleports have their own tabs",
+			"Merchants: choose how many of each item to buy (up to 99) for every merchant",
+		},
+	},
+	{
 		Version = "2.14.1",
 		Date = "Dec 5, 2026",
 		Changes = {
@@ -329,7 +337,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.14.1",
+	Version = "2.15.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -804,6 +812,12 @@ return {
 		GoldMerchant = {},
 	},
 
+	Amount = {
+		RaidMerchant = 99,
+		TowerMerchant = 99,
+		GoldMerchant = 99,
+	},
+
 	Merchants = {
 		{ Id = "RaidMerchant", Title = "Raid Merchant", Currency = "raid_medal", CurrencyName = "Raid Medals" },
 		{ Id = "TowerMerchant", Title = "Tower Merchant", Currency = "tower_coin", CurrencyName = "Tower Coins" },
@@ -861,7 +875,7 @@ local Log = Import("src/core/Log")
 
 -- Auto Buy. The game buys with PurchaseMerchantOffer(merchantId, offerIndex, quantity),
 -- offers come from Config.MerchantCatalog.get(merchantId).offers (price per pack, optional weeklyLimit).
--- The selected offers of a merchant split its currency evenly (same amount spent on each).
+-- Every cycle buys the chosen amount (up to 99) of each selected offer, in the game's order.
 local Merchant = {
 	Name = "Merchant",
 	Config = Import("src/features/merchant/Config"),
@@ -983,13 +997,13 @@ function Merchant:_buyFrom(data, entry)
 	end
 
 	local budget = PlayerData.Item(currency)
-	local share = budget / #wanted
+	local amount = math.clamp(math.floor(tonumber(cfg.Amount[entry.Id]) or cfg.MaxQuantity), 1, cfg.MaxQuantity)
 
 	for _, offer in ipairs(wanted) do
-		if not self:IsRunning() then
+		if not self:IsRunning() or not cfg.Enabled then
 			return
 		end
-		local quantity = math.min(math.floor(math.min(share, budget) / offer.Price), offer.Left, cfg.MaxQuantity)
+		local quantity = math.min(amount, math.floor(budget / offer.Price), offer.Left)
 		if quantity >= 1 then
 			if self:_purchase(entry.Id, currency, offer.Index, quantity) then
 				budget -= quantity * offer.Price
@@ -2282,7 +2296,8 @@ local Reroll = {
 	Config = Import("src/features/reroll/Config"),
 	Active = nil,
 	Status = "Idle",
-	OnFinished = nil,
+	Messages = { stat = "Idle", trait = "Idle" },
+	Handlers = {},
 	_token = 0,
 }
 
@@ -2645,9 +2660,10 @@ function Reroll:_start(kind, runner)
 		if self._token == token then
 			self.Active = nil
 			self.Status = message
+			self.Messages[kind] = message
 			Log.Add("%s reroll: %s", kind, message)
-			if self.OnFinished then
-				pcall(self.OnFinished, kind, message)
+			if self.Handlers[kind] then
+				pcall(self.Handlers[kind], message)
 			end
 		end
 	end)
@@ -2663,6 +2679,9 @@ end
 
 function Reroll:Stop()
 	self._token += 1
+	if self.Active then
+		self.Messages[self.Active] = "Stopped"
+	end
 	self.Active = nil
 end
 
@@ -5195,6 +5214,82 @@ end
 return RewardsPopup
 end
 
+modules["src/ui/ChampionPicker"] = function(...)
+-- Champion dropdown shared by the reroll tabs
+local ChampionPicker = {}
+
+function ChampionPicker.Add(section, id, reroll, onChanged)
+	local dropdown = section:AddDropdown(id, {
+		Title = "Champion",
+		Values = reroll.ListChampions(),
+		Default = nil,
+	})
+
+	-- a saved champion is kept even before the champion list has loaded
+	local rawSetValue = dropdown.SetValue
+	function dropdown:SetValue(value)
+		if type(value) == "string" and not table.find(self.Values, value) then
+			table.insert(self.Values, value)
+		end
+		return rawSetValue(self, value)
+	end
+
+	dropdown:OnChanged(onChanged)
+	return dropdown
+end
+
+function ChampionPicker.Refresh(reroll, dropdown)
+	local list = reroll.ListChampions()
+	local current = dropdown.Value
+	if type(current) == "string" and not table.find(list, current) then
+		table.insert(list, 1, current)
+	end
+	pcall(dropdown.SetValues, dropdown, list)
+	return #list
+end
+
+-- Run toggle of one reroll kind; starting it stops the other kind
+function ChampionPicker.AddRunToggle(section, Fluent, reroll, kind)
+	local id = kind == "stat" and "Reroll_StatAuto" or "Reroll_TraitAuto"
+	local otherId = kind == "stat" and "Reroll_TraitAuto" or "Reroll_StatAuto"
+	local title = kind == "stat" and "Auto Stat Reroll" or "Auto Trait Reroll"
+
+	local toggle = section:AddToggle(id, { Title = title, Default = false })
+	toggle:OnChanged(function(value)
+		if value then
+			local other = Fluent.Options and Fluent.Options[otherId]
+			if other and other.Value then
+				other:SetValue(false)
+			end
+			if kind == "stat" then
+				reroll:StartStat()
+			else
+				reroll:StartTrait()
+			end
+		elseif reroll.Active == kind then
+			reroll:Stop()
+		end
+	end)
+
+	reroll.Handlers[kind] = function(message)
+		if toggle.Value then
+			toggle:SetValue(false)
+		end
+		Fluent:Notify({ Title = title, Content = message, Duration = 8 })
+	end
+	return toggle
+end
+
+function ChampionPicker.Status(reroll, kind)
+	if reroll.Active == kind then
+		return reroll.Status
+	end
+	return reroll.Messages[kind] or "Idle"
+end
+
+return ChampionPicker
+end
+
 modules["src/ui/Window"] = function(...)
 local Import = ...
 local Info = Import("src/core/Info")
@@ -5207,11 +5302,14 @@ local Window = {}
 local TABS = {
 	"src/ui/tabs/Main",
 	"src/ui/tabs/Summon",
-	"src/ui/tabs/Champions",
 	"src/ui/tabs/Raids",
 	"src/ui/tabs/Cards",
 	"src/ui/tabs/Tower",
-	"src/ui/tabs/Lobby",
+	"src/ui/tabs/StatReroll",
+	"src/ui/tabs/TraitReroll",
+	"src/ui/tabs/Merchants",
+	"src/ui/tabs/Rewards",
+	"src/ui/tabs/Teleports",
 	"src/ui/tabs/Webhook",
 	"src/ui/tabs/Settings",
 }
@@ -5391,299 +5489,6 @@ end
 return CardsTab
 end
 
-modules["src/ui/tabs/Champions"] = function(...)
-local ChampionsTab = {}
-
--- Lets a saved champion be restored even before the champion list has loaded
-local function acceptUnknown(dropdown)
-	local rawSetValue = dropdown.SetValue
-	function dropdown:SetValue(value)
-		if type(value) == "string" and not table.find(self.Values, value) then
-			table.insert(self.Values, value)
-		end
-		return rawSetValue(self, value)
-	end
-end
-
-function ChampionsTab:Build(win, app, Fluent)
-	local reroll = app:Get("reroll")
-	if not reroll then
-		return
-	end
-	local cfg = reroll.Config
-	local PlayerData = app.Import("src/game/PlayerData")
-
-	local tab = win:AddTab({ Title = "Champions", Icon = "users" })
-	local champions = reroll.ListChampions()
-
-	-- Stat reroll
-	local stat = tab:AddSection("Stat Reroll")
-	local statChampion = stat:AddDropdown("Reroll_StatChampion", {
-		Title = "Champion",
-		Values = champions,
-		Default = nil,
-	})
-	acceptUnknown(statChampion)
-	statChampion:OnChanged(function(value)
-		cfg.StatChampion = value
-	end)
-
-	local statNames, statIdByName = {}, {}
-	for _, id in ipairs(reroll.Stats) do
-		local name = reroll.StatNames[id]
-		table.insert(statNames, name)
-		statIdByName[name] = id
-	end
-	stat:AddDropdown("Reroll_StatList", {
-		Title = "Stats to improve",
-		Values = statNames,
-		Multi = true,
-		Default = statNames,
-	}):OnChanged(function(value)
-		local list = {}
-		for name, on in pairs(value) do
-			if on and statIdByName[name] then
-				list[statIdByName[name]] = true
-			end
-		end
-		cfg.StatList = list
-	end)
-
-	stat:AddDropdown("Reroll_StatTarget", {
-		Title = "Minimum grade",
-		Values = reroll.TargetGrades,
-		Default = cfg.StatTarget,
-	}):OnChanged(function(value)
-		cfg.StatTarget = value or cfg.StatTarget
-	end)
-
-	stat:AddToggle("Reroll_StatLocks", {
-		Title = "Lock stats that reach the grade",
-		Default = cfg.StatUseLocks,
-	}):OnChanged(function(value)
-		cfg.StatUseLocks = value
-	end)
-
-	local statInfo = stat:AddParagraph({ Title = "Selected champion", Content = "-" })
-
-	-- Trait reroll
-	local trait = tab:AddSection("Trait Reroll")
-	local traitChampion = trait:AddDropdown("Reroll_TraitChampion", {
-		Title = "Champion",
-		Values = champions,
-		Default = nil,
-	})
-	acceptUnknown(traitChampion)
-	traitChampion:OnChanged(function(value)
-		cfg.TraitChampion = value
-	end)
-
-	trait:AddDropdown("Reroll_TraitSlot", {
-		Title = "Slot",
-		Values = { "1", "2" },
-		Default = cfg.TraitSlot,
-	}):OnChanged(function(value)
-		cfg.TraitSlot = value or cfg.TraitSlot
-	end)
-
-	trait:AddDropdown("Reroll_TraitTargets", {
-		Title = "Stop at traits",
-		Values = reroll.TraitIds(),
-		Multi = true,
-		Default = {},
-	}):OnChanged(function(value)
-		local set = {}
-		for id, on in pairs(value) do
-			if on then
-				set[id] = true
-			end
-		end
-		cfg.TraitTargets = set
-	end)
-
-	trait:AddDropdown("Reroll_TraitKeep", {
-		Title = "Also stop at any trait of",
-		Values = reroll.KeepRarities,
-		Default = cfg.TraitKeepRarity,
-	}):OnChanged(function(value)
-		cfg.TraitKeepRarity = value or "None"
-	end)
-
-	local traitInfo = trait:AddParagraph({ Title = "Selected champion", Content = "-" })
-
-	-- Start / stop (not saved: a reroll only runs when started by hand)
-	local statToggle, traitToggle
-	local control = tab:AddSection("Run")
-	statToggle = control:AddToggle("Reroll_StatAuto", { Title = "Auto Stat Reroll", Default = false })
-	traitToggle = control:AddToggle("Reroll_TraitAuto", { Title = "Auto Trait Reroll", Default = false })
-	local runInfo = control:AddParagraph({ Title = "Status", Content = reroll.Status })
-
-	statToggle:OnChanged(function(value)
-		if value then
-			if traitToggle.Value then
-				traitToggle:SetValue(false)
-			end
-			reroll:StartStat()
-		elseif reroll.Active == "stat" then
-			reroll:Stop()
-			reroll.Status = "Stopped"
-		end
-	end)
-	traitToggle:OnChanged(function(value)
-		if value then
-			if statToggle.Value then
-				statToggle:SetValue(false)
-			end
-			reroll:StartTrait()
-		elseif reroll.Active == "trait" then
-			reroll:Stop()
-			reroll.Status = "Stopped"
-		end
-	end)
-
-	reroll.OnFinished = function(kind, message)
-		local toggle = kind == "stat" and statToggle or traitToggle
-		if toggle.Value then
-			toggle:SetValue(false)
-		end
-		Fluent:Notify({
-			Title = kind == "stat" and "Stat Reroll" or "Trait Reroll",
-			Content = message,
-			Duration = 8,
-		})
-	end
-
-	local function refreshChampions()
-		local list = reroll.ListChampions()
-		for _, dropdown in ipairs({ statChampion, traitChampion }) do
-			local current = dropdown.Value
-			if type(current) == "string" and not table.find(list, current) then
-				table.insert(list, 1, current)
-			end
-			pcall(dropdown.SetValues, dropdown, table.clone(list))
-		end
-		return #list
-	end
-
-	control:AddButton({
-		Title = "Refresh champion list",
-		Callback = function()
-			local count = refreshChampions()
-			Fluent:Notify({ Title = "Champions", Content = count .. " champions loaded", Duration = 3 })
-		end,
-	})
-
-	task.spawn(function()
-		local listLoaded = #champions > 0
-		while app.Running do
-			if not listLoaded and PlayerData.Get() then
-				listLoaded = refreshChampions() > 0
-			end
-
-			local statChamp = PlayerData.Champion(reroll.FindUid(cfg.StatChampion))
-			pcall(statInfo.SetDesc, statInfo, string.format(
-				"%s\nStat Rerolls: %d  ·  Stat Locks: %d",
-				reroll.DescribeStats(statChamp),
-				PlayerData.Item("stat_reroll"),
-				PlayerData.Item("stat_lock")
-			))
-
-			local traitChamp = PlayerData.Champion(reroll.FindUid(cfg.TraitChampion))
-			pcall(traitInfo.SetDesc, traitInfo, string.format(
-				"%s\nTrait Tokens: %d",
-				reroll.DescribeTraits(traitChamp),
-				PlayerData.Item("trait_tokens")
-			))
-
-			pcall(runInfo.SetDesc, runInfo, reroll.Status)
-			task.wait(1)
-		end
-	end)
-end
-
-return ChampionsTab
-end
-
-modules["src/ui/tabs/Lobby"] = function(...)
-local LobbyTab = {}
-
-function LobbyTab:Build(win, app, Fluent)
-	local rewards = app:Get("rewards")
-	if not rewards then
-		return
-	end
-	local cfg = rewards.Config
-
-	local tab = win:AddTab({ Title = "Lobby", Icon = "gift" })
-
-	local claims = tab:AddSection("Auto Claim (in the lobby)")
-	local toggles = {
-		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Quests" },
-		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Champion Pass" },
-		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Milestones" },
-		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Index Discoveries" },
-		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Daily Bonus" },
-	}
-	for _, entry in ipairs(toggles) do
-		claims:AddToggle(entry.Id, { Title = entry.Title, Default = cfg[entry.Key] })
-			:OnChanged(function(value)
-				cfg[entry.Key] = value
-			end)
-	end
-
-	tab:AddSection("Boosters")
-		:AddToggle("Rewards_DamageBooster", { Title = "Auto Use Damage Booster", Default = cfg.AutoDamageBooster })
-		:OnChanged(function(value)
-			cfg.AutoDamageBooster = value
-		end)
-
-	local merchant = app:Get("merchant")
-	if merchant then
-		local buyCfg = merchant.Config
-		local buy = tab:AddSection("Auto Buy (in the lobby)")
-		for _, entry in ipairs(buyCfg.Merchants) do
-			local names, idByName = {}, {}
-			for _, itemId in ipairs(merchant.ItemIds(entry.Id)) do
-				local name = merchant.ItemName(itemId)
-				table.insert(names, name)
-				idByName[name] = itemId
-			end
-			buy:AddDropdown("Buy_" .. entry.Id, {
-				Title = entry.Title,
-				Description = "Paid with " .. entry.CurrencyName,
-				Values = names,
-				Multi = true,
-				Default = {},
-			}):OnChanged(function(value)
-				local set = {}
-				for name, on in pairs(value) do
-					if on and idByName[name] then
-						set[idByName[name]] = true
-					end
-				end
-				buyCfg.Selected[entry.Id] = set
-			end)
-		end
-		buy:AddToggle("Buy_Enabled", { Title = "Auto Buy", Default = buyCfg.Enabled })
-			:OnChanged(function(value)
-				buyCfg.Enabled = value
-			end)
-	end
-
-	local warps = tab:AddSection("Teleports")
-	for _, warp in ipairs(cfg.Warps) do
-		warps:AddButton({
-			Title = warp.Label,
-			Callback = function()
-				rewards:Warp(warp.Id)
-			end,
-		})
-	end
-end
-
-return LobbyTab
-end
-
 modules["src/ui/tabs/Main"] = function(...)
 local MainTab = {}
 
@@ -5837,6 +5642,65 @@ end
 return MainTab
 end
 
+modules["src/ui/tabs/Merchants"] = function(...)
+local MerchantsTab = {}
+
+function MerchantsTab:Build(win, app)
+	local merchant = app:Get("merchant")
+	if not merchant then
+		return
+	end
+	local cfg = merchant.Config
+
+	local tab = win:AddTab({ Title = "Merchants", Icon = "shopping-cart" })
+
+	for _, entry in ipairs(cfg.Merchants) do
+		local section = tab:AddSection(entry.Title)
+		local names, idByName = {}, {}
+		for _, itemId in ipairs(merchant.ItemIds(entry.Id)) do
+			local name = merchant.ItemName(itemId)
+			table.insert(names, name)
+			idByName[name] = itemId
+		end
+
+		section:AddDropdown("Buy_" .. entry.Id, {
+			Title = "Items",
+			Description = "Paid with " .. entry.CurrencyName,
+			Values = names,
+			Multi = true,
+			Default = {},
+		}):OnChanged(function(value)
+			local set = {}
+			for name, on in pairs(value) do
+				if on and idByName[name] then
+					set[idByName[name]] = true
+				end
+			end
+			cfg.Selected[entry.Id] = set
+		end)
+
+		section:AddSlider("Buy_Amount_" .. entry.Id, {
+			Title = "Amount of each item",
+			Default = cfg.Amount[entry.Id] or cfg.MaxQuantity,
+			Min = 1,
+			Max = cfg.MaxQuantity,
+			Rounding = 0,
+			Callback = function(value)
+				cfg.Amount[entry.Id] = math.floor(value)
+			end,
+		})
+	end
+
+	tab:AddSection("Auto Buy (in the lobby)")
+		:AddToggle("Buy_Enabled", { Title = "Auto Buy", Default = cfg.Enabled })
+		:OnChanged(function(value)
+			cfg.Enabled = value
+		end)
+end
+
+return MerchantsTab
+end
+
 modules["src/ui/tabs/Raids"] = function(...)
 local RaidsTab = {}
 
@@ -5911,6 +5775,43 @@ end
 return RaidsTab
 end
 
+modules["src/ui/tabs/Rewards"] = function(...)
+local RewardsTab = {}
+
+function RewardsTab:Build(win, app)
+	local rewards = app:Get("rewards")
+	if not rewards then
+		return
+	end
+	local cfg = rewards.Config
+
+	local tab = win:AddTab({ Title = "Rewards", Icon = "gift" })
+
+	local claims = tab:AddSection("Auto Claim (in the lobby)")
+	local toggles = {
+		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Quests" },
+		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Champion Pass" },
+		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Milestones" },
+		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Index Discoveries" },
+		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Daily Bonus" },
+	}
+	for _, entry in ipairs(toggles) do
+		claims:AddToggle(entry.Id, { Title = entry.Title, Default = cfg[entry.Key] })
+			:OnChanged(function(value)
+				cfg[entry.Key] = value
+			end)
+	end
+
+	tab:AddSection("Boosters")
+		:AddToggle("Rewards_DamageBooster", { Title = "Auto Use Damage Booster", Default = cfg.AutoDamageBooster })
+		:OnChanged(function(value)
+			cfg.AutoDamageBooster = value
+		end)
+end
+
+return RewardsTab
+end
+
 modules["src/ui/tabs/Settings"] = function(...)
 local SettingsTab = {}
 
@@ -5961,6 +5862,94 @@ function SettingsTab:Build(win, app, Fluent)
 end
 
 return SettingsTab
+end
+
+modules["src/ui/tabs/StatReroll"] = function(...)
+local StatRerollTab = {}
+
+function StatRerollTab:Build(win, app, Fluent)
+	local reroll = app:Get("reroll")
+	if not reroll then
+		return
+	end
+	local cfg = reroll.Config
+	local PlayerData = app.Import("src/game/PlayerData")
+	local Picker = app.Import("src/ui/ChampionPicker")
+
+	local tab = win:AddTab({ Title = "Stat Reroll", Icon = "bar-chart-2" })
+
+	local setup = tab:AddSection("Champion")
+	local champion = Picker.Add(setup, "Reroll_StatChampion", reroll, function(value)
+		cfg.StatChampion = value
+	end)
+	local info = setup:AddParagraph({ Title = "Current stats", Content = "-" })
+	setup:AddButton({
+		Title = "Refresh champion list",
+		Callback = function()
+			local count = Picker.Refresh(reroll, champion)
+			Fluent:Notify({ Title = "Stat Reroll", Content = count .. " champions loaded", Duration = 3 })
+		end,
+	})
+
+	local target = tab:AddSection("Target")
+	local names, idByName = {}, {}
+	for _, id in ipairs(reroll.Stats) do
+		local name = reroll.StatNames[id]
+		table.insert(names, name)
+		idByName[name] = id
+	end
+	target:AddDropdown("Reroll_StatList", {
+		Title = "Stats to improve",
+		Values = names,
+		Multi = true,
+		Default = names,
+	}):OnChanged(function(value)
+		local list = {}
+		for name, on in pairs(value) do
+			if on and idByName[name] then
+				list[idByName[name]] = true
+			end
+		end
+		cfg.StatList = list
+	end)
+	target:AddDropdown("Reroll_StatTarget", {
+		Title = "Minimum grade",
+		Values = reroll.TargetGrades,
+		Default = cfg.StatTarget,
+	}):OnChanged(function(value)
+		cfg.StatTarget = value or cfg.StatTarget
+	end)
+	target:AddToggle("Reroll_StatLocks", {
+		Title = "Lock stats that reach the grade",
+		Default = cfg.StatUseLocks,
+	}):OnChanged(function(value)
+		cfg.StatUseLocks = value
+	end)
+
+	local run = tab:AddSection("Run")
+	Picker.AddRunToggle(run, Fluent, reroll, "stat")
+	local status = run:AddParagraph({ Title = "Status", Content = "Idle" })
+
+	task.spawn(function()
+		local loaded = #champion.Values > 0
+		while app.Running do
+			if not loaded and PlayerData.Get() then
+				loaded = Picker.Refresh(reroll, champion) > 0
+			end
+			local selected = PlayerData.Champion(reroll.FindUid(cfg.StatChampion))
+			pcall(info.SetDesc, info, string.format(
+				"%s\nStat Rerolls: %d  ·  Stat Locks: %d",
+				reroll.DescribeStats(selected),
+				PlayerData.Item("stat_reroll"),
+				PlayerData.Item("stat_lock")
+			))
+			pcall(status.SetDesc, status, Picker.Status(reroll, "stat"))
+			task.wait(1)
+		end
+	end)
+end
+
+return StatRerollTab
 end
 
 modules["src/ui/tabs/Summon"] = function(...)
@@ -6020,6 +6009,30 @@ end
 return SummonTab
 end
 
+modules["src/ui/tabs/Teleports"] = function(...)
+local TeleportsTab = {}
+
+function TeleportsTab:Build(win, app)
+	local rewards = app:Get("rewards")
+	if not rewards then
+		return
+	end
+
+	local tab = win:AddTab({ Title = "Teleports", Icon = "map-pin" })
+	local lobby = tab:AddSection("Lobby")
+	for _, warp in ipairs(rewards.Config.Warps) do
+		lobby:AddButton({
+			Title = warp.Label,
+			Callback = function()
+				rewards:Warp(warp.Id)
+			end,
+		})
+	end
+end
+
+return TeleportsTab
+end
+
 modules["src/ui/tabs/Tower"] = function(...)
 local TowerTab = {}
 
@@ -6060,6 +6073,88 @@ function TowerTab:Build(win, app, Fluent)
 end
 
 return TowerTab
+end
+
+modules["src/ui/tabs/TraitReroll"] = function(...)
+local TraitRerollTab = {}
+
+function TraitRerollTab:Build(win, app, Fluent)
+	local reroll = app:Get("reroll")
+	if not reroll then
+		return
+	end
+	local cfg = reroll.Config
+	local PlayerData = app.Import("src/game/PlayerData")
+	local Picker = app.Import("src/ui/ChampionPicker")
+
+	local tab = win:AddTab({ Title = "Trait Reroll", Icon = "dices" })
+
+	local setup = tab:AddSection("Champion")
+	local champion = Picker.Add(setup, "Reroll_TraitChampion", reroll, function(value)
+		cfg.TraitChampion = value
+	end)
+	local info = setup:AddParagraph({ Title = "Current traits", Content = "-" })
+	setup:AddButton({
+		Title = "Refresh champion list",
+		Callback = function()
+			local count = Picker.Refresh(reroll, champion)
+			Fluent:Notify({ Title = "Trait Reroll", Content = count .. " champions loaded", Duration = 3 })
+		end,
+	})
+
+	local target = tab:AddSection("Target")
+	target:AddDropdown("Reroll_TraitSlot", {
+		Title = "Slot",
+		Values = { "1", "2" },
+		Default = cfg.TraitSlot,
+	}):OnChanged(function(value)
+		cfg.TraitSlot = value or cfg.TraitSlot
+	end)
+	target:AddDropdown("Reroll_TraitTargets", {
+		Title = "Stop at traits",
+		Values = reroll.TraitIds(),
+		Multi = true,
+		Default = {},
+	}):OnChanged(function(value)
+		local set = {}
+		for id, on in pairs(value) do
+			if on then
+				set[id] = true
+			end
+		end
+		cfg.TraitTargets = set
+	end)
+	target:AddDropdown("Reroll_TraitKeep", {
+		Title = "Also stop at any trait of",
+		Values = reroll.KeepRarities,
+		Default = cfg.TraitKeepRarity,
+	}):OnChanged(function(value)
+		cfg.TraitKeepRarity = value or "None"
+	end)
+
+	local run = tab:AddSection("Run")
+	Picker.AddRunToggle(run, Fluent, reroll, "trait")
+	local status = run:AddParagraph({ Title = "Status", Content = "Idle" })
+
+	task.spawn(function()
+		local loaded = #champion.Values > 0
+		while app.Running do
+			if not loaded and PlayerData.Get() then
+				loaded = Picker.Refresh(reroll, champion) > 0
+			end
+			local selected = PlayerData.Champion(reroll.FindUid(cfg.TraitChampion))
+			pcall(info.SetDesc, info, string.format(
+				"%s\nTrait Tokens: %d",
+				reroll.DescribeTraits(selected),
+				PlayerData.Item("trait_tokens")
+			))
+			pcall(status.SetDesc, status, Picker.Status(reroll, "trait"))
+			task.wait(1)
+		end
+	end)
+end
+
+return TraitRerollTab
 end
 
 modules["src/ui/tabs/Updates"] = function(...)
