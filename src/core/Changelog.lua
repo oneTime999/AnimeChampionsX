@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.4",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Webhook: champion levels now work with every hotbar layout",
+		},
+	},
+	{
 		Version = "2.16.3",
 		Date = "Dec 5, 2026",
 		Changes = {

@@ -103,6 +103,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.4",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Webhook: champion levels now work with every hotbar layout",
+		},
+	},
+	{
 		Version = "2.16.3",
 		Date = "Dec 5, 2026",
 		Changes = {
@@ -367,7 +374,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.16.3",
+	Version = "2.16.4",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -3670,14 +3677,14 @@ local function myMember(snapshot)
 	return first
 end
 
--- Levels shown on the hotbar tiles (HUD.Hotbar.ChampionBar.Tiles.<uid>, "Lv 54").
+-- Levels shown on the hotbar tiles (HUD.Hotbar[.Bottom].ChampionBar.Tiles.<uid>, "Lv 54").
 -- The tiles are rebuilt when a stage or run changes, so the last levels seen are kept.
 local function readHotbarLevels()
 	local levels = {}
 	local gui = Services.LocalPlayer:FindFirstChild("PlayerGui")
 	local hud = gui and gui:FindFirstChild("HUD")
 	local hotbar = hud and hud:FindFirstChild("Hotbar")
-	local bar = hotbar and hotbar:FindFirstChild("ChampionBar")
+	local bar = hotbar and hotbar:FindFirstChild("ChampionBar", true)
 	local tiles = bar and bar:FindFirstChild("Tiles")
 	if not tiles then
 		return levels

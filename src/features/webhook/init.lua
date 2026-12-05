@@ -194,14 +194,14 @@ local function myMember(snapshot)
 	return first
 end
 
--- Levels shown on the hotbar tiles (HUD.Hotbar.ChampionBar.Tiles.<uid>, "Lv 54").
+-- Levels shown on the hotbar tiles (HUD.Hotbar[.Bottom].ChampionBar.Tiles.<uid>, "Lv 54").
 -- The tiles are rebuilt when a stage or run changes, so the last levels seen are kept.
 local function readHotbarLevels()
 	local levels = {}
 	local gui = Services.LocalPlayer:FindFirstChild("PlayerGui")
 	local hud = gui and gui:FindFirstChild("HUD")
 	local hotbar = hud and hud:FindFirstChild("Hotbar")
-	local bar = hotbar and hotbar:FindFirstChild("ChampionBar")
+	local bar = hotbar and hotbar:FindFirstChild("ChampionBar", true)
 	local tiles = bar and bar:FindFirstChild("Tiles")
 	if not tiles then
 		return levels
