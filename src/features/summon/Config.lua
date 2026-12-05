@@ -1,5 +1,7 @@
 return {
 	AutoSummon = false,
+	UseLuckBooster = false,
+	LuckBoosterId = "luck_booster",
 	Banner = "alien",
 	Amount = 10,
 	MinAmount = 1,

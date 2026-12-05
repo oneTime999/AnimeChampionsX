@@ -34,6 +34,7 @@ return {
 	RetryRevoteDelay = 15,
 	RetryQuickVotes = 3,
 	RetrySlowDelay = 60,
+	RaidHourlyLimit = 15,
 
 	-- combat
 	OrderInterval = 0.6,

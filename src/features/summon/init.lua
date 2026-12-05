@@ -1,5 +1,6 @@
 local Import = ...
 local Remotes = Import("src/core/Remotes")
+local PlayerData = Import("src/game/PlayerData")
 
 local Summon = {
 	Name = "Summon",
@@ -18,8 +19,14 @@ function Summon:IsRunning()
 	return self._running and self.App.Running
 end
 
+-- PullFromBanner(banner, amount, boosterId): one luck booster is spent per pull request
 function Summon:Pull(bannerId, amount)
-	return Remotes.Invoke("PullFromBanner", bannerId, amount, nil)
+	local cfg = self.Config
+	local booster = nil
+	if cfg.UseLuckBooster and PlayerData.Item(cfg.LuckBoosterId) > 0 then
+		booster = cfg.LuckBoosterId
+	end
+	return Remotes.Invoke("PullFromBanner", bannerId, amount, booster)
 end
 
 function Summon:_loop()

@@ -48,6 +48,24 @@ function RaidsTab:Build(win, app, Fluent)
 	stage:AddToggle("Raids_AutoRetry", { Title = "Auto Retry", Default = cfg.AutoRetry })
 		:OnChanged(function(v) cfg.AutoRetry = v end)
 
+	local PlayerData = app.Import("src/game/PlayerData")
+	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raids this hour", Content = "-" })
+	task.spawn(function()
+		while app.Running do
+			local data = PlayerData.Get()
+			local allowance = data and data.RaidAllowance
+			local text = "Not available"
+			if type(allowance) == "table" then
+				local now = workspace:GetServerTimeNow()
+				local period = tonumber(allowance.period) or 0
+				local used = math.floor(now / 3600) > period and 0 or (tonumber(allowance.used) or 0)
+				local minutes = math.ceil(((math.floor(now / 3600) + 1) * 3600 - now) / 60)
+				text = string.format("%d / %d  ·  resets in %d min", used, cfg.RaidHourlyLimit, minutes)
+			end
+			pcall(limit.SetDesc, limit, text)
+			task.wait(5)
+		end
+	end)
 end
 
 return RaidsTab

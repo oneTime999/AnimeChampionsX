@@ -21,6 +21,8 @@ App:Register("antiafk", Import("src/features/antiafk/init"))
 App:Register("rejoin", Import("src/features/rejoin/init"))
 App:Register("farm", Import("src/features/farm/init"))
 App:Register("summon", Import("src/features/summon/init"))
+App:Register("reroll", Import("src/features/reroll/init"))
+App:Register("rewards", Import("src/features/rewards/init"))
 App:Register("raidjoin", Import("src/features/raidjoin/init"))
 App:Register("raids", Import("src/features/raids/init"))
 App:Register("webhook", Import("src/features/webhook/init"))
@@ -99,6 +101,17 @@ end
 modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
+	{
+		Version = "2.13.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New Champions tab: Auto Stat Reroll (minimum grade, optional locks) and Auto Trait Reroll (stop at chosen traits)",
+			"New Lobby tab: auto claim quests, Champion Pass, milestones, index discoveries and daily bonus",
+			"Auto use damage boosters and lobby teleports (Summon, Upgrades, Market, World Boss)",
+			"Auto Summon can use Luck Boosters",
+			"Raids tab shows raids used this hour; replay waits for the limit to reset",
+		},
+	},
 	{
 		Version = "2.12.0",
 		Date = "Dec 4, 2026",
@@ -307,7 +320,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.12.0",
+	Version = "2.13.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -478,6 +491,8 @@ local SUPPORTED = { Toggle = true, Slider = true, Dropdown = true, Input = true,
 local IGNORED = {
 	MenuKeybind = true,
 	Raids_CardAdd = true,
+	Reroll_StatAuto = true,
+	Reroll_TraitAuto = true,
 }
 local META_KEY = "__meta"
 local OLD_FILES = { "raid_log.txt", "status_last_sent.txt", "last_version.txt" }
@@ -1399,6 +1414,7 @@ return {
 	RetryRevoteDelay = 15,
 	RetryQuickVotes = 3,
 	RetrySlowDelay = 60,
+	RaidHourlyLimit = 15,
 
 	-- combat
 	OrderInterval = 0.6,
@@ -1474,7 +1490,9 @@ end
 
 modules["src/features/raids/Flow"] = function(...)
 local Import = ...
+local Services = Import("src/core/Services")
 local Remotes = Import("src/core/Remotes")
+local PlayerData = Import("src/game/PlayerData")
 local Packs = Import("src/game/Packs")
 local MatchUI = Import("src/game/MatchUI")
 local RaidEvents = Import("src/game/RaidEvents")
@@ -1493,6 +1511,25 @@ local RARE_ATTEMPTS = 2
 local POPUP_CLOSE_TIMEOUT = 10
 local DEFEAT_UI_GRACE = 20
 local SCAN_INTERVAL = 1
+
+-- Seconds until the hourly raid limit resets, or nil when it is not reached.
+-- The game keeps RaidAllowance = { period = current hour (unix time / 3600), used = raids this hour }.
+function Flow.LimitWait(cfg)
+	local data = PlayerData.Get()
+	local allowance = data and data.RaidAllowance
+	if type(allowance) ~= "table" then
+		return nil
+	end
+	local used, period = tonumber(allowance.used), tonumber(allowance.period)
+	if not used or not period or used < cfg.RaidHourlyLimit then
+		return nil
+	end
+	local now = Services.Workspace:GetServerTimeNow()
+	if math.floor(now / 3600) > period then
+		return nil
+	end
+	return math.max(0, (period + 1) * 3600 - now)
+end
 
 function Flow.IsRaidActive(raids)
 	if not raids:IsValidPlace() or MatchUI.IsTower() then
@@ -1537,6 +1574,7 @@ function Flow.Run(raids)
 			HasKey = nil,
 			Cleared = false,
 			RefusedLogged = false,
+			LimitLogged = false,
 		}
 		if outcome == "VICTORY" and (cfg.AutoChest or cfg.AutoBigChest) then
 			setState("ending", reason)
@@ -1599,6 +1637,18 @@ function Flow.Run(raids)
 				delay = math.max(delay, cfg.RetryRevoteDelay)
 			end
 			readyAt = math.max(readyAt, run.VoteAt + delay)
+
+			-- replay refused or not starting and the hourly limit is used up: wait for the next hour
+			if RaidEvents.RefusedAt > run.VoteAt or run.Votes >= cfg.RetryQuickVotes then
+				local wait = Flow.LimitWait(cfg)
+				if wait then
+					if not run.LimitLogged then
+						run.LimitLogged = true
+						Log.Add("Raid limit reached, next replay in %ds", math.floor(wait))
+					end
+					readyAt = math.max(readyAt, os.clock() + wait + 3)
+				end
+			end
 		end
 		return readyAt
 	end
@@ -1956,9 +2006,634 @@ end
 return Rejoin
 end
 
+modules["src/features/reroll/Config"] = function(...)
+return {
+	StatChampion = nil,
+	StatList = { strength = true, spirit = true, vitality = true },
+	StatTarget = "S",
+	StatUseLocks = true,
+
+	TraitChampion = nil,
+	TraitSlot = "1",
+	TraitTargets = {},
+	TraitKeepRarity = "Secret",
+
+	Delay = 0.3,
+	ResultTimeout = 4,
+	MaxFailures = 3,
+}
+end
+
+modules["src/features/reroll/init"] = function(...)
+local Import = ...
+local Remotes = Import("src/core/Remotes")
+local Places = Import("src/core/Places")
+local PlayerData = Import("src/game/PlayerData")
+local Log = Import("src/core/Log")
+
+-- Stat and trait reroll loops. Calls used by the game:
+--   RerollChampionStats(uid, { lockedStatIds })  costs stat_reroll (+1 stat_lock per locked stat)
+--   RerollChampionTrait(uid, slot)               costs trait_tokens, slot is "1" or "2"
+-- Every reroll is confirmed by the player data before the next one is sent.
+local Reroll = {
+	Name = "Reroll",
+	Config = Import("src/features/reroll/Config"),
+	Active = nil,
+	Status = "Idle",
+	OnFinished = nil,
+	_token = 0,
+}
+
+local GRADES = { "F", "D", "C", "B", "A", "S", "SS", "SSS" }
+local GRADE_RANK = {}
+for index, grade in ipairs(GRADES) do
+	GRADE_RANK[grade] = index
+end
+local STATS = { "strength", "spirit", "vitality" }
+local STAT_NAMES = { strength = "Strength", spirit = "Spirit", vitality = "Vitality" }
+local RARITY_RANK = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5, Secret = 6 }
+local HIGH_GRADE_STARS = 3
+
+Reroll.Stats = STATS
+Reroll.StatNames = STAT_NAMES
+Reroll.TargetGrades = { "B", "A", "S", "SS", "SSS" }
+Reroll.KeepRarities = { "None", "Mythic", "Secret" }
+
+function Reroll:Init(app)
+	self.App = app
+end
+
+local function prettyName(id)
+	local text = string.gsub(tostring(id), "_", " ")
+	return (string.gsub(text, "(%a)(%w*)", function(first, rest)
+		return string.upper(first) .. rest
+	end))
+end
+
+local function uidSuffix(uid)
+	return string.match(tostring(uid), ":(%w+)$") or tostring(uid)
+end
+
+-- Stable label for a champion (name, shiny, short id), used by the dropdowns and saved settings
+function Reroll.Label(uid, champion)
+	local name = prettyName(champion.id)
+	if champion.shiny then
+		name ..= " (Shiny)"
+	end
+	return name .. " #" .. uidSuffix(uid)
+end
+
+-- Champions for the dropdowns: locked first, then shiny, then by name
+function Reroll.ListChampions()
+	local entries = {}
+	for uid, champion in pairs(PlayerData.Champions()) do
+		if type(champion) == "table" and champion.id then
+			table.insert(entries, {
+				Label = Reroll.Label(uid, champion),
+				Locked = champion.locked == true,
+				Shiny = champion.shiny == true,
+			})
+		end
+	end
+	table.sort(entries, function(a, b)
+		if a.Locked ~= b.Locked then
+			return a.Locked
+		end
+		if a.Shiny ~= b.Shiny then
+			return a.Shiny
+		end
+		return a.Label < b.Label
+	end)
+	local labels = {}
+	for _, entry in ipairs(entries) do
+		table.insert(labels, entry.Label)
+	end
+	return labels
+end
+
+function Reroll.FindUid(label)
+	local suffix = type(label) == "string" and string.match(label, "#(%w+)$")
+	if not suffix then
+		return nil
+	end
+	for uid in pairs(PlayerData.Champions()) do
+		if uidSuffix(uid) == suffix then
+			return uid
+		end
+	end
+	return nil
+end
+
+local function traitDefs()
+	local defs = PlayerData.Module("Shared.TraitDefs")
+	return type(defs) == "table" and defs or nil
+end
+
+function Reroll.TraitRarity(traitId)
+	local defs = traitDefs()
+	if not defs or type(defs.get) ~= "function" then
+		return nil
+	end
+	local ok, def = pcall(defs.get, traitId)
+	if ok and type(def) == "table" then
+		local rarity = def.rarity or def.Rarity
+		return rarity and tostring(rarity) or nil
+	end
+	return nil
+end
+
+-- Every trait id the game knows, rarest first
+function Reroll.TraitIds()
+	local ids, seen = {}, {}
+	local function add(id)
+		if type(id) == "string" and id ~= "" and not seen[id] then
+			seen[id] = true
+			table.insert(ids, id)
+		end
+	end
+
+	local defs = traitDefs()
+	if defs and type(defs.ids) == "function" then
+		local ok, list = pcall(defs.ids)
+		if ok and type(list) == "table" then
+			for key, value in pairs(list) do
+				if type(value) == "string" then
+					add(value)
+				elseif type(key) == "string" then
+					add(key)
+				end
+			end
+		end
+	end
+	local auto = PlayerData.Module("Shared.TraitAutoReroll")
+	if type(auto) == "table" and type(auto.DEFAULT) == "table" then
+		for _, id in pairs(auto.DEFAULT) do
+			add(id)
+		end
+	end
+	local data = PlayerData.Get()
+	local settings = data and data.Settings
+	if type(settings) == "table" and type(settings.AutoRerollTraits) == "table" then
+		for _, id in pairs(settings.AutoRerollTraits) do
+			add(id)
+		end
+	end
+
+	local rank = {}
+	for _, id in ipairs(ids) do
+		rank[id] = RARITY_RANK[Reroll.TraitRarity(id) or ""] or 0
+	end
+	table.sort(ids, function(a, b)
+		if rank[a] ~= rank[b] then
+			return rank[a] > rank[b]
+		end
+		return a < b
+	end)
+	return ids
+end
+
+local function statGrade(champion, stat)
+	local rolls = champion and champion.stat_rolls
+	local entry = type(rolls) == "table" and rolls[stat] or nil
+	return type(entry) == "table" and entry.grade or nil
+end
+
+local function statRank(champion, stat)
+	return GRADE_RANK[tostring(statGrade(champion, stat))] or 0
+end
+
+local function traitAt(champion, slot)
+	local traits = champion and champion.traits
+	if type(traits) ~= "table" then
+		return nil
+	end
+	return traits[slot] or traits[tonumber(slot)]
+end
+
+function Reroll.DescribeStats(champion)
+	if not champion then
+		return "No champion selected"
+	end
+	local parts = {}
+	for _, stat in ipairs(STATS) do
+		table.insert(parts, STAT_NAMES[stat] .. " " .. tostring(statGrade(champion, stat) or "-"))
+	end
+	return table.concat(parts, "  ·  ")
+end
+
+function Reroll.DescribeTraits(champion)
+	if not champion then
+		return "No champion selected"
+	end
+	return string.format("Slot 1: %s  ·  Slot 2: %s", tostring(traitAt(champion, "1") or "-"), tostring(traitAt(champion, "2") or "-"))
+end
+
+-- Changes on every accepted reroll (the item counter always drops)
+local function statSignature(uid)
+	local champion = PlayerData.Champion(uid)
+	local parts = { tostring(PlayerData.Item("stat_reroll")) }
+	for _, stat in ipairs(STATS) do
+		local rolls = champion and champion.stat_rolls
+		local entry = type(rolls) == "table" and rolls[stat] or nil
+		table.insert(parts, type(entry) == "table" and (tostring(entry.grade) .. tostring(entry.roll)) or "-")
+	end
+	return table.concat(parts, "|")
+end
+
+local function traitSignature(uid, slot)
+	return tostring(PlayerData.Item("trait_tokens")) .. "|" .. tostring(traitAt(PlayerData.Champion(uid), slot))
+end
+
+function Reroll:_isCurrent(token)
+	return self._token == token and self.App and self.App.Running
+end
+
+function Reroll:_waitResult(token, read, before)
+	local deadline = os.clock() + self.Config.ResultTimeout
+	while self:_isCurrent(token) and os.clock() < deadline do
+		if read() ~= before then
+			return true
+		end
+		task.wait(0.1)
+	end
+	return false
+end
+
+-- The reroll machines are in the Upgrades area of the lobby
+local function goToMachines()
+	if game.PlaceId == Places.Lobby then
+		Remotes.Invoke("HubWarp_Request", "Upgrades")
+		task.wait(1.5)
+	end
+end
+
+function Reroll:_runStat(token)
+	local cfg = self.Config
+	local uid = Reroll.FindUid(cfg.StatChampion)
+	if not uid then
+		return "Select a champion first"
+	end
+	local wanted = {}
+	for _, stat in ipairs(STATS) do
+		if cfg.StatList[stat] then
+			table.insert(wanted, stat)
+		end
+	end
+	if #wanted == 0 then
+		return "Select at least one stat"
+	end
+	local target = GRADE_RANK[cfg.StatTarget] or GRADE_RANK.S
+	local champion = PlayerData.Champion(uid)
+	if not champion then
+		return "Champion not found"
+	end
+	if target >= GRADE_RANK.SS and (tonumber(champion.stars) or 0) < HIGH_GRADE_STARS then
+		return "SS and SSS need a 3 star champion"
+	end
+
+	goToMachines()
+	local rolls, failures = 0, 0
+	while self:_isCurrent(token) do
+		champion = PlayerData.Champion(uid)
+		if not champion then
+			return "Champion is gone"
+		end
+
+		local missing = 0
+		local locks = {}
+		for _, stat in ipairs(wanted) do
+			if statRank(champion, stat) >= target then
+				table.insert(locks, stat)
+			else
+				missing += 1
+			end
+		end
+		if missing == 0 then
+			return string.format("Done after %d rerolls: %s", rolls, Reroll.DescribeStats(champion))
+		end
+		if PlayerData.Item("stat_reroll") < 1 then
+			return string.format("Out of Stat Rerolls after %d rerolls", rolls)
+		end
+		if not cfg.StatUseLocks or #locks > PlayerData.Item("stat_lock") then
+			locks = {}
+		end
+
+		self.Status = string.format("Rerolling (%d done): %s", rolls, Reroll.DescribeStats(champion))
+		local before = statSignature(uid)
+		Remotes.Invoke("RerollChampionStats", uid, locks)
+		if self:_waitResult(token, function()
+			return statSignature(uid)
+		end, before) then
+			rolls += 1
+			failures = 0
+		else
+			failures += 1
+			if failures >= cfg.MaxFailures then
+				return "The game did not accept the reroll (go to the reroll machines and try again)"
+			end
+		end
+		task.wait(cfg.Delay)
+	end
+	return "Stopped"
+end
+
+function Reroll:_runTrait(token)
+	local cfg = self.Config
+	local uid = Reroll.FindUid(cfg.TraitChampion)
+	if not uid then
+		return "Select a champion first"
+	end
+	local slot = tostring(cfg.TraitSlot or "1")
+	if not next(cfg.TraitTargets) then
+		return "Select at least one trait to stop at"
+	end
+	local keepRank = RARITY_RANK[cfg.TraitKeepRarity]
+
+	goToMachines()
+	local rolls, failures = 0, 0
+	while self:_isCurrent(token) do
+		local champion = PlayerData.Champion(uid)
+		if not champion then
+			return "Champion is gone"
+		end
+
+		local current = traitAt(champion, slot)
+		if current and cfg.TraitTargets[current] then
+			return string.format("Got %s after %d rerolls", current, rolls)
+		end
+		if current and rolls > 0 and keepRank then
+			local rarity = Reroll.TraitRarity(current)
+			if rarity and (RARITY_RANK[rarity] or 0) >= keepRank then
+				return string.format("Kept %s (%s) after %d rerolls", current, rarity, rolls)
+			end
+		end
+		if PlayerData.Item("trait_tokens") < 1 then
+			return string.format("Out of Trait Tokens after %d rerolls", rolls)
+		end
+
+		self.Status = string.format("Rerolling slot %s (%d done): %s", slot, rolls, tostring(current or "-"))
+		local before = traitSignature(uid, slot)
+		Remotes.Invoke("RerollChampionTrait", uid, slot)
+		if self:_waitResult(token, function()
+			return traitSignature(uid, slot)
+		end, before) then
+			rolls += 1
+			failures = 0
+		else
+			failures += 1
+			if failures >= cfg.MaxFailures then
+				return "The game did not accept the reroll (check the slot is unlocked)"
+			end
+		end
+		task.wait(cfg.Delay)
+	end
+	return "Stopped"
+end
+
+function Reroll:_start(kind, runner)
+	self:Stop()
+	local token = self._token
+	self.Active = kind
+	self.Status = "Starting"
+	task.spawn(function()
+		local ok, message = pcall(runner, self, token)
+		if not ok then
+			message = "Error: " .. tostring(message)
+		end
+		if self._token == token then
+			self.Active = nil
+			self.Status = message
+			Log.Add("%s reroll: %s", kind, message)
+			if self.OnFinished then
+				pcall(self.OnFinished, kind, message)
+			end
+		end
+	end)
+end
+
+function Reroll:StartStat()
+	self:_start("stat", Reroll._runStat)
+end
+
+function Reroll:StartTrait()
+	self:_start("trait", Reroll._runTrait)
+end
+
+function Reroll:Stop()
+	self._token += 1
+	self.Active = nil
+end
+
+return Reroll
+end
+
+modules["src/features/rewards/Config"] = function(...)
+return {
+	AutoQuests = true,
+	AutoSeasonPass = true,
+	AutoMilestones = true,
+	AutoDiscoveries = true,
+	AutoDailyBonus = true,
+	AutoDamageBooster = false,
+
+	Interval = 10,
+	QuestRetryDelay = 300,
+	ClaimRetryDelay = 60,
+
+	Warps = {
+		{ Id = "Summon", Label = "Summon" },
+		{ Id = "Upgrades", Label = "Upgrades (Reroll)" },
+		{ Id = "Market", Label = "Market (Merchants)" },
+		{ Id = "WorldBoss", Label = "World Boss" },
+	},
+}
+end
+
+modules["src/features/rewards/init"] = function(...)
+local Import = ...
+local Remotes = Import("src/core/Remotes")
+local Places = Import("src/core/Places")
+local PlayerData = Import("src/game/PlayerData")
+local Log = Import("src/core/Log")
+
+-- Free rewards. Claims only run in the lobby place, so their popups never mix with raid rewards:
+--   ClaimQuest(questId), ClaimAllSeasonPass(), ClaimAllMilestones(), ClaimAllDiscoveries(), ClaimDailyBonus()
+-- A claim is only sent when the player data changed since the last attempt.
+local Rewards = {
+	Name = "Rewards",
+	Config = Import("src/features/rewards/Config"),
+	_running = false,
+}
+
+local STALE_RETRY = 1800
+local attempts = {}
+
+function Rewards:Init(app)
+	self.App = app
+	self:Start()
+end
+
+function Rewards:IsRunning()
+	return self._running and self.App.Running
+end
+
+local function shouldTry(key, signature, retryDelay)
+	local last = attempts[key]
+	if not last then
+		return true
+	end
+	local elapsed = os.clock() - last.At
+	if last.Signature ~= signature then
+		return elapsed >= retryDelay
+	end
+	return elapsed >= STALE_RETRY
+end
+
+local function claim(key, signature, remote, ...)
+	attempts[key] = { Signature = signature, At = os.clock() }
+	Log.Add("Claim %s", key)
+	Remotes.Invoke(remote, ...)
+	task.wait(1)
+end
+
+local function countsSignature(progress)
+	local counts = type(progress) == "table" and progress.counts or nil
+	if type(counts) ~= "table" then
+		return tostring(progress)
+	end
+	local parts = {}
+	for index, value in pairs(counts) do
+		table.insert(parts, tostring(index) .. "=" .. tostring(value))
+	end
+	table.sort(parts)
+	return table.concat(parts, ",")
+end
+
+-- Milestones with the next tier already reached (Config.Quests.Milestones)
+local function claimableMilestones(data)
+	local defs = PlayerData.Module("Config.Quests.Milestones")
+	if type(defs) ~= "table" then
+		return nil
+	end
+	local claimed = type(data.ClaimedMilestones) == "table" and data.ClaimedMilestones or {}
+	local stats = type(data.Stats) == "table" and data.Stats or {}
+	local ready = {}
+	for _, def in pairs(defs) do
+		if type(def) == "table" and def.id and type(def.tiers) == "table" and type(def.source) == "table" then
+			local level = tonumber(claimed[def.id]) or 0
+			local tier = def.tiers[level + 1]
+			local value
+			if def.source.kind == "stat" then
+				value = (tonumber(stats[def.source.stat]) or 0) / (tonumber(def.source.scale) or 1)
+			elseif def.source.kind == "count" then
+				value = PlayerData.Count(data[def.source.field])
+			end
+			if type(tier) == "table" and value and value >= (tonumber(tier.threshold) or math.huge) then
+				table.insert(ready, def.id .. ":" .. (level + 1))
+			end
+		end
+	end
+	table.sort(ready)
+	return ready
+end
+
+function Rewards:_claimAll(data)
+	local cfg = self.Config
+
+	if cfg.AutoDailyBonus and data.DailyBonusClaimed == false and shouldTry("daily", "daily", cfg.ClaimRetryDelay) then
+		claim("daily", "daily", "ClaimDailyBonus")
+	end
+
+	if cfg.AutoQuests and type(data.QuestProgress) == "table" then
+		local quests = {}
+		for questId, progress in pairs(data.QuestProgress) do
+			table.insert(quests, { Id = tostring(questId), Signature = countsSignature(progress) })
+		end
+		for _, quest in ipairs(quests) do
+			if not self:IsRunning() then
+				return
+			end
+			if shouldTry("quest:" .. quest.Id, quest.Signature, cfg.QuestRetryDelay) then
+				claim("quest:" .. quest.Id, quest.Signature, "ClaimQuest", quest.Id)
+			end
+		end
+	end
+
+	if cfg.AutoSeasonPass and type(data.SeasonPass) == "table" then
+		local parts = {}
+		for season, state in pairs(data.SeasonPass) do
+			if type(state) == "table" then
+				table.insert(parts, tostring(season) .. "=" .. tostring(state.xp) .. "/" .. PlayerData.Count(state.claimedFree))
+			end
+		end
+		table.sort(parts)
+		local signature = table.concat(parts, ",")
+		if signature ~= "" and shouldTry("season", signature, cfg.ClaimRetryDelay) then
+			claim("season", signature, "ClaimAllSeasonPass")
+		end
+	end
+
+	if cfg.AutoMilestones then
+		local ready = claimableMilestones(data)
+		if ready and #ready > 0 then
+			local signature = table.concat(ready, ",")
+			if shouldTry("milestones", signature, cfg.ClaimRetryDelay) then
+				claim("milestones", signature, "ClaimAllMilestones")
+			end
+		end
+	end
+
+	if cfg.AutoDiscoveries then
+		local signature = string.format("%d/%d", PlayerData.Count(data.DiscoveredCharacters), PlayerData.Count(data.DiscoveredShinies))
+		if shouldTry("discoveries", signature, cfg.ClaimRetryDelay) then
+			claim("discoveries", signature, "ClaimAllDiscoveries")
+		end
+	end
+end
+
+function Rewards:_loop()
+	local cfg = self.Config
+	local lastBooster = -math.huge
+	while self:IsRunning() do
+		local data = PlayerData.Get()
+		if data then
+			if game.PlaceId == Places.Lobby then
+				pcall(self._claimAll, self, data)
+			end
+			if cfg.AutoDamageBooster and PlayerData.Item("damage_booster") > 0 and os.clock() - lastBooster >= 5 then
+				lastBooster = os.clock()
+				Log.Add("Using a damage booster")
+				Remotes.Invoke("UseBooster", "damage_booster")
+			end
+		end
+		task.wait(cfg.Interval)
+	end
+end
+
+function Rewards:Warp(id)
+	task.spawn(Remotes.Invoke, "HubWarp_Request", id)
+end
+
+function Rewards:Start()
+	if self._running then
+		return
+	end
+	self._running = true
+	task.spawn(self._loop, self)
+end
+
+function Rewards:Stop()
+	self._running = false
+end
+
+return Rewards
+end
+
 modules["src/features/summon/Config"] = function(...)
 return {
 	AutoSummon = false,
+	UseLuckBooster = false,
+	LuckBoosterId = "luck_booster",
 	Banner = "alien",
 	Amount = 10,
 	MinAmount = 1,
@@ -1978,6 +2653,7 @@ end
 modules["src/features/summon/init"] = function(...)
 local Import = ...
 local Remotes = Import("src/core/Remotes")
+local PlayerData = Import("src/game/PlayerData")
 
 local Summon = {
 	Name = "Summon",
@@ -1996,8 +2672,14 @@ function Summon:IsRunning()
 	return self._running and self.App.Running
 end
 
+-- PullFromBanner(banner, amount, boosterId): one luck booster is spent per pull request
 function Summon:Pull(bannerId, amount)
-	return Remotes.Invoke("PullFromBanner", bannerId, amount, nil)
+	local cfg = self.Config
+	local booster = nil
+	if cfg.UseLuckBooster and PlayerData.Item(cfg.LuckBoosterId) > 0 then
+		booster = cfg.LuckBoosterId
+	end
+	return Remotes.Invoke("PullFromBanner", bannerId, amount, booster)
 end
 
 function Summon:_loop()
@@ -3819,6 +4501,91 @@ end
 return Packs
 end
 
+modules["src/game/PlayerData"] = function(...)
+local Import = ...
+local Services = Import("src/core/Services")
+
+-- The player's full save as the game keeps it on the client (ClientDataService store):
+-- Items, Champions, Settings, QuestProgress, SeasonPass, RaidAllowance, Stats, ...
+-- It is kept up to date by the game (__PlayerStore_LiveData1), so reads are always current.
+local PlayerData = {}
+
+local service = nil
+
+local function getService()
+	if service then
+		return service
+	end
+	local ok, mod = pcall(function()
+		return require(Services.ReplicatedStorage.Client.services.ClientDataService)
+	end)
+	if ok and type(mod) == "table" and type(mod.GetStore) == "function" then
+		service = mod
+	end
+	return service
+end
+
+function PlayerData.Get()
+	local svc = getService()
+	if not svc then
+		return nil
+	end
+	local ok, data = pcall(function()
+		return svc.GetStore()._observable._table
+	end)
+	if ok and type(data) == "table" then
+		return data
+	end
+	return nil
+end
+
+function PlayerData.Item(id)
+	local data = PlayerData.Get()
+	local items = data and data.Items
+	return type(items) == "table" and tonumber(items[id]) or 0
+end
+
+function PlayerData.Champions()
+	local data = PlayerData.Get()
+	local champions = data and data.Champions
+	return type(champions) == "table" and champions or {}
+end
+
+function PlayerData.Champion(uid)
+	if uid == nil then
+		return nil
+	end
+	local champion = PlayerData.Champions()[uid]
+	return type(champion) == "table" and champion or nil
+end
+
+function PlayerData.Count(value)
+	if type(value) ~= "table" then
+		return 0
+	end
+	local count = 0
+	for _ in pairs(value) do
+		count += 1
+	end
+	return count
+end
+
+-- Requires a game module by path under ReplicatedStorage, e.g. "Shared.TraitDefs"
+function PlayerData.Module(path)
+	local inst = Services.ReplicatedStorage
+	for part in string.gmatch(path, "[^%.]+") do
+		inst = inst and inst:FindFirstChild(part)
+	end
+	if not inst or not inst:IsA("ModuleScript") then
+		return nil
+	end
+	local ok, mod = pcall(require, inst)
+	return ok and mod or nil
+end
+
+return PlayerData
+end
+
 modules["src/game/Prompts"] = function(...)
 local Prompts = {}
 
@@ -4198,9 +4965,11 @@ local Window = {}
 local TABS = {
 	"src/ui/tabs/Main",
 	"src/ui/tabs/Summon",
+	"src/ui/tabs/Champions",
 	"src/ui/tabs/Raids",
 	"src/ui/tabs/Cards",
 	"src/ui/tabs/Tower",
+	"src/ui/tabs/Lobby",
 	"src/ui/tabs/Webhook",
 	"src/ui/tabs/Settings",
 }
@@ -4378,6 +5147,266 @@ function CardsTab:Build(win, app, Fluent)
 end
 
 return CardsTab
+end
+
+modules["src/ui/tabs/Champions"] = function(...)
+local ChampionsTab = {}
+
+-- Lets a saved champion be restored even before the champion list has loaded
+local function acceptUnknown(dropdown)
+	local rawSetValue = dropdown.SetValue
+	function dropdown:SetValue(value)
+		if type(value) == "string" and not table.find(self.Values, value) then
+			table.insert(self.Values, value)
+		end
+		return rawSetValue(self, value)
+	end
+end
+
+function ChampionsTab:Build(win, app, Fluent)
+	local reroll = app:Get("reroll")
+	if not reroll then
+		return
+	end
+	local cfg = reroll.Config
+	local PlayerData = app.Import("src/game/PlayerData")
+
+	local tab = win:AddTab({ Title = "Champions", Icon = "users" })
+	local champions = reroll.ListChampions()
+
+	-- Stat reroll
+	local stat = tab:AddSection("Stat Reroll")
+	local statChampion = stat:AddDropdown("Reroll_StatChampion", {
+		Title = "Champion",
+		Values = champions,
+		Default = nil,
+	})
+	acceptUnknown(statChampion)
+	statChampion:OnChanged(function(value)
+		cfg.StatChampion = value
+	end)
+
+	local statNames, statIdByName = {}, {}
+	for _, id in ipairs(reroll.Stats) do
+		local name = reroll.StatNames[id]
+		table.insert(statNames, name)
+		statIdByName[name] = id
+	end
+	stat:AddDropdown("Reroll_StatList", {
+		Title = "Stats to improve",
+		Values = statNames,
+		Multi = true,
+		Default = statNames,
+	}):OnChanged(function(value)
+		local list = {}
+		for name, on in pairs(value) do
+			if on and statIdByName[name] then
+				list[statIdByName[name]] = true
+			end
+		end
+		cfg.StatList = list
+	end)
+
+	stat:AddDropdown("Reroll_StatTarget", {
+		Title = "Minimum grade",
+		Values = reroll.TargetGrades,
+		Default = cfg.StatTarget,
+	}):OnChanged(function(value)
+		cfg.StatTarget = value or cfg.StatTarget
+	end)
+
+	stat:AddToggle("Reroll_StatLocks", {
+		Title = "Lock stats that reach the grade",
+		Default = cfg.StatUseLocks,
+	}):OnChanged(function(value)
+		cfg.StatUseLocks = value
+	end)
+
+	local statInfo = stat:AddParagraph({ Title = "Selected champion", Content = "-" })
+
+	-- Trait reroll
+	local trait = tab:AddSection("Trait Reroll")
+	local traitChampion = trait:AddDropdown("Reroll_TraitChampion", {
+		Title = "Champion",
+		Values = champions,
+		Default = nil,
+	})
+	acceptUnknown(traitChampion)
+	traitChampion:OnChanged(function(value)
+		cfg.TraitChampion = value
+	end)
+
+	trait:AddDropdown("Reroll_TraitSlot", {
+		Title = "Slot",
+		Values = { "1", "2" },
+		Default = cfg.TraitSlot,
+	}):OnChanged(function(value)
+		cfg.TraitSlot = value or cfg.TraitSlot
+	end)
+
+	trait:AddDropdown("Reroll_TraitTargets", {
+		Title = "Stop at traits",
+		Values = reroll.TraitIds(),
+		Multi = true,
+		Default = {},
+	}):OnChanged(function(value)
+		local set = {}
+		for id, on in pairs(value) do
+			if on then
+				set[id] = true
+			end
+		end
+		cfg.TraitTargets = set
+	end)
+
+	trait:AddDropdown("Reroll_TraitKeep", {
+		Title = "Also stop at any trait of",
+		Values = reroll.KeepRarities,
+		Default = cfg.TraitKeepRarity,
+	}):OnChanged(function(value)
+		cfg.TraitKeepRarity = value or "None"
+	end)
+
+	local traitInfo = trait:AddParagraph({ Title = "Selected champion", Content = "-" })
+
+	-- Start / stop (not saved: a reroll only runs when started by hand)
+	local statToggle, traitToggle
+	local control = tab:AddSection("Run")
+	statToggle = control:AddToggle("Reroll_StatAuto", { Title = "Auto Stat Reroll", Default = false })
+	traitToggle = control:AddToggle("Reroll_TraitAuto", { Title = "Auto Trait Reroll", Default = false })
+	local runInfo = control:AddParagraph({ Title = "Status", Content = reroll.Status })
+
+	statToggle:OnChanged(function(value)
+		if value then
+			if traitToggle.Value then
+				traitToggle:SetValue(false)
+			end
+			reroll:StartStat()
+		elseif reroll.Active == "stat" then
+			reroll:Stop()
+			reroll.Status = "Stopped"
+		end
+	end)
+	traitToggle:OnChanged(function(value)
+		if value then
+			if statToggle.Value then
+				statToggle:SetValue(false)
+			end
+			reroll:StartTrait()
+		elseif reroll.Active == "trait" then
+			reroll:Stop()
+			reroll.Status = "Stopped"
+		end
+	end)
+
+	reroll.OnFinished = function(kind, message)
+		local toggle = kind == "stat" and statToggle or traitToggle
+		if toggle.Value then
+			toggle:SetValue(false)
+		end
+		Fluent:Notify({
+			Title = kind == "stat" and "Stat Reroll" or "Trait Reroll",
+			Content = message,
+			Duration = 8,
+		})
+	end
+
+	local function refreshChampions()
+		local list = reroll.ListChampions()
+		for _, dropdown in ipairs({ statChampion, traitChampion }) do
+			local current = dropdown.Value
+			if type(current) == "string" and not table.find(list, current) then
+				table.insert(list, 1, current)
+			end
+			pcall(dropdown.SetValues, dropdown, table.clone(list))
+		end
+		return #list
+	end
+
+	control:AddButton({
+		Title = "Refresh champion list",
+		Callback = function()
+			local count = refreshChampions()
+			Fluent:Notify({ Title = "Champions", Content = count .. " champions loaded", Duration = 3 })
+		end,
+	})
+
+	task.spawn(function()
+		local listLoaded = #champions > 0
+		while app.Running do
+			if not listLoaded and PlayerData.Get() then
+				listLoaded = refreshChampions() > 0
+			end
+
+			local statChamp = PlayerData.Champion(reroll.FindUid(cfg.StatChampion))
+			pcall(statInfo.SetDesc, statInfo, string.format(
+				"%s\nStat Rerolls: %d  ·  Stat Locks: %d",
+				reroll.DescribeStats(statChamp),
+				PlayerData.Item("stat_reroll"),
+				PlayerData.Item("stat_lock")
+			))
+
+			local traitChamp = PlayerData.Champion(reroll.FindUid(cfg.TraitChampion))
+			pcall(traitInfo.SetDesc, traitInfo, string.format(
+				"%s\nTrait Tokens: %d",
+				reroll.DescribeTraits(traitChamp),
+				PlayerData.Item("trait_tokens")
+			))
+
+			pcall(runInfo.SetDesc, runInfo, reroll.Status)
+			task.wait(1)
+		end
+	end)
+end
+
+return ChampionsTab
+end
+
+modules["src/ui/tabs/Lobby"] = function(...)
+local LobbyTab = {}
+
+function LobbyTab:Build(win, app, Fluent)
+	local rewards = app:Get("rewards")
+	if not rewards then
+		return
+	end
+	local cfg = rewards.Config
+
+	local tab = win:AddTab({ Title = "Lobby", Icon = "gift" })
+
+	local claims = tab:AddSection("Auto Claim (in the lobby)")
+	local toggles = {
+		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Quests" },
+		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Champion Pass" },
+		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Milestones" },
+		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Index Discoveries" },
+		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Daily Bonus" },
+	}
+	for _, entry in ipairs(toggles) do
+		claims:AddToggle(entry.Id, { Title = entry.Title, Default = cfg[entry.Key] })
+			:OnChanged(function(value)
+				cfg[entry.Key] = value
+			end)
+	end
+
+	tab:AddSection("Boosters")
+		:AddToggle("Rewards_DamageBooster", { Title = "Auto Use Damage Booster", Default = cfg.AutoDamageBooster })
+		:OnChanged(function(value)
+			cfg.AutoDamageBooster = value
+		end)
+
+	local warps = tab:AddSection("Teleports")
+	for _, warp in ipairs(cfg.Warps) do
+		warps:AddButton({
+			Title = warp.Label,
+			Callback = function()
+				rewards:Warp(warp.Id)
+			end,
+		})
+	end
+end
+
+return LobbyTab
 end
 
 modules["src/ui/tabs/Main"] = function(...)
@@ -4584,6 +5613,24 @@ function RaidsTab:Build(win, app, Fluent)
 	stage:AddToggle("Raids_AutoRetry", { Title = "Auto Retry", Default = cfg.AutoRetry })
 		:OnChanged(function(v) cfg.AutoRetry = v end)
 
+	local PlayerData = app.Import("src/game/PlayerData")
+	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raids this hour", Content = "-" })
+	task.spawn(function()
+		while app.Running do
+			local data = PlayerData.Get()
+			local allowance = data and data.RaidAllowance
+			local text = "Not available"
+			if type(allowance) == "table" then
+				local now = workspace:GetServerTimeNow()
+				local period = tonumber(allowance.period) or 0
+				local used = math.floor(now / 3600) > period and 0 or (tonumber(allowance.used) or 0)
+				local minutes = math.ceil(((math.floor(now / 3600) + 1) * 3600 - now) / 60)
+				text = string.format("%d / %d  ·  resets in %d min", used, cfg.RaidHourlyLimit, minutes)
+			end
+			pcall(limit.SetDesc, limit, text)
+			task.wait(5)
+		end
+	end)
 end
 
 return RaidsTab
@@ -4679,6 +5726,13 @@ function SummonTab:Build(win, app, Fluent)
 			cfg.Amount = math.clamp(math.floor(tonumber(v) or cfg.Amount), cfg.MinAmount, cfg.MaxAmount)
 		end,
 	})
+
+	section:AddToggle("Summon_LuckBooster", {
+		Title = "Use Luck Booster",
+		Default = cfg.UseLuckBooster,
+	}):OnChanged(function(v)
+		cfg.UseLuckBooster = v
+	end)
 
 	section:AddToggle("Summon_Auto", {
 		Title = "Auto Summon",

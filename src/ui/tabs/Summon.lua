@@ -36,6 +36,13 @@ function SummonTab:Build(win, app, Fluent)
 		end,
 	})
 
+	section:AddToggle("Summon_LuckBooster", {
+		Title = "Use Luck Booster",
+		Default = cfg.UseLuckBooster,
+	}):OnChanged(function(v)
+		cfg.UseLuckBooster = v
+	end)
+
 	section:AddToggle("Summon_Auto", {
 		Title = "Auto Summon",
 		Default = cfg.AutoSummon,

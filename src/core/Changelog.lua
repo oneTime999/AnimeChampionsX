@@ -1,6 +1,17 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.13.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New Champions tab: Auto Stat Reroll (minimum grade, optional locks) and Auto Trait Reroll (stop at chosen traits)",
+			"New Lobby tab: auto claim quests, Champion Pass, milestones, index discoveries and daily bonus",
+			"Auto use damage boosters and lobby teleports (Summon, Upgrades, Market, World Boss)",
+			"Auto Summon can use Luck Boosters",
+			"Raids tab shows raids used this hour; replay waits for the limit to reset",
+		},
+	},
+	{
 		Version = "2.12.0",
 		Date = "Dec 4, 2026",
 		Changes = {

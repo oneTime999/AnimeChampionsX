@@ -10,6 +10,8 @@ local SUPPORTED = { Toggle = true, Slider = true, Dropdown = true, Input = true,
 local IGNORED = {
 	MenuKeybind = true,
 	Raids_CardAdd = true,
+	Reroll_StatAuto = true,
+	Reroll_TraitAuto = true,
 }
 local META_KEY = "__meta"
 local OLD_FILES = { "raid_log.txt", "status_last_sent.txt", "last_version.txt" }
