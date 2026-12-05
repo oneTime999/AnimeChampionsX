@@ -128,7 +128,7 @@ function Merchant:_buyFrom(data, entry)
 		return
 	end
 
-	local budget = PlayerData.Item(currency) - (tonumber(cfg.Keep[currency]) or 0)
+	local budget = PlayerData.Item(currency)
 	local share = budget / #wanted
 
 	for _, offer in ipairs(wanted) do
@@ -147,7 +147,7 @@ end
 
 function Merchant:_loop()
 	while self:IsRunning() do
-		if game.PlaceId == Places.Lobby then
+		if self.Config.Enabled and game.PlaceId == Places.Lobby then
 			local data = PlayerData.Get()
 			if data then
 				for _, entry in ipairs(self.Config.Merchants) do

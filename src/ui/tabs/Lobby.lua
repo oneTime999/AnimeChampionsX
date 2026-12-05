@@ -57,16 +57,10 @@ function LobbyTab:Build(win, app, Fluent)
 				buyCfg.Selected[entry.Id] = set
 			end)
 		end
-		for _, entry in ipairs(buyCfg.Merchants) do
-			buy:AddInput("Buy_Keep_" .. entry.Currency, {
-				Title = "Keep at least (" .. entry.CurrencyName .. ")",
-				Default = tostring(buyCfg.Keep[entry.Currency] or 0),
-				Numeric = true,
-				Finished = true,
-			}):OnChanged(function(text)
-				buyCfg.Keep[entry.Currency] = math.max(0, tonumber(text) or 0)
+		buy:AddToggle("Buy_Enabled", { Title = "Auto Buy", Default = buyCfg.Enabled })
+			:OnChanged(function(value)
+				buyCfg.Enabled = value
 			end)
-		end
 	end
 
 	local warps = tab:AddSection("Teleports")

@@ -103,12 +103,11 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
-		Version = "2.14.0",
+		Version = "2.14.1",
 		Date = "Dec 5, 2026",
 		Changes = {
-			"Auto Buy in the Lobby tab: Raid, Tower and Gold Merchant",
+			"Auto Buy in the Lobby tab: Raid, Tower and Gold Merchant, with an Auto Buy toggle",
 			"Selected items share the currency evenly, weekly limits respected",
-			"Keep at least a chosen amount of each currency (Gold keeps 10M by default)",
 		},
 	},
 	{
@@ -330,7 +329,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.14.0",
+	Version = "2.14.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -798,15 +797,11 @@ end
 
 modules["src/features/merchant/Config"] = function(...)
 return {
+	Enabled = false,
 	Selected = {
 		RaidMerchant = {},
 		TowerMerchant = {},
 		GoldMerchant = {},
-	},
-	Keep = {
-		raid_medal = 0,
-		tower_coin = 0,
-		gold = 10000000,
 	},
 
 	Merchants = {
@@ -987,7 +982,7 @@ function Merchant:_buyFrom(data, entry)
 		return
 	end
 
-	local budget = PlayerData.Item(currency) - (tonumber(cfg.Keep[currency]) or 0)
+	local budget = PlayerData.Item(currency)
 	local share = budget / #wanted
 
 	for _, offer in ipairs(wanted) do
@@ -1006,7 +1001,7 @@ end
 
 function Merchant:_loop()
 	while self:IsRunning() do
-		if game.PlaceId == Places.Lobby then
+		if self.Config.Enabled and game.PlaceId == Places.Lobby then
 			local data = PlayerData.Get()
 			if data then
 				for _, entry in ipairs(self.Config.Merchants) do
@@ -5669,16 +5664,10 @@ function LobbyTab:Build(win, app, Fluent)
 				buyCfg.Selected[entry.Id] = set
 			end)
 		end
-		for _, entry in ipairs(buyCfg.Merchants) do
-			buy:AddInput("Buy_Keep_" .. entry.Currency, {
-				Title = "Keep at least (" .. entry.CurrencyName .. ")",
-				Default = tostring(buyCfg.Keep[entry.Currency] or 0),
-				Numeric = true,
-				Finished = true,
-			}):OnChanged(function(text)
-				buyCfg.Keep[entry.Currency] = math.max(0, tonumber(text) or 0)
+		buy:AddToggle("Buy_Enabled", { Title = "Auto Buy", Default = buyCfg.Enabled })
+			:OnChanged(function(value)
+				buyCfg.Enabled = value
 			end)
-		end
 	end
 
 	local warps = tab:AddSection("Teleports")

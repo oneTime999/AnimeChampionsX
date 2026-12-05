@@ -1,12 +1,11 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
-		Version = "2.14.0",
+		Version = "2.14.1",
 		Date = "Dec 5, 2026",
 		Changes = {
-			"Auto Buy in the Lobby tab: Raid, Tower and Gold Merchant",
+			"Auto Buy in the Lobby tab: Raid, Tower and Gold Merchant, with an Auto Buy toggle",
 			"Selected items share the currency evenly, weekly limits respected",
-			"Keep at least a chosen amount of each currency (Gold keeps 10M by default)",
 		},
 	},
 	{

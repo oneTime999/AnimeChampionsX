@@ -1,13 +1,9 @@
 return {
+	Enabled = false,
 	Selected = {
 		RaidMerchant = {},
 		TowerMerchant = {},
 		GoldMerchant = {},
-	},
-	Keep = {
-		raid_medal = 0,
-		tower_coin = 0,
-		gold = 10000000,
 	},
 
 	Merchants = {
