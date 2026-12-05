@@ -103,6 +103,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.2",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Fixed champion levels showing as \"Lv ?\" in the raid webhook",
+		},
+	},
+	{
 		Version = "2.16.1",
 		Date = "Dec 5, 2026",
 		Changes = {
@@ -353,7 +360,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.16.1",
+	Version = "2.16.2",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -3655,20 +3662,42 @@ local function myMember(snapshot)
 	return first
 end
 
--- Level shown on the champion's hotbar tile (HUD.Hotbar.ChampionBar.Tiles.<uid>, "Lv 54")
-local function hotbarLevel(uid)
+-- Levels shown on the hotbar tiles (HUD.Hotbar.ChampionBar.Tiles.<uid>, "Lv 54").
+-- The tiles are rebuilt when a stage or run changes, so the last levels seen are kept.
+local function readHotbarLevels()
+	local levels = {}
 	local gui = Services.LocalPlayer:FindFirstChild("PlayerGui")
 	local hud = gui and gui:FindFirstChild("HUD")
 	local hotbar = hud and hud:FindFirstChild("Hotbar")
 	local bar = hotbar and hotbar:FindFirstChild("ChampionBar")
 	local tiles = bar and bar:FindFirstChild("Tiles")
-	local tile = tiles and tiles:FindFirstChild(uid)
-	local label = tile and tile:FindFirstChild("LevelLabel", true)
-	return label and label:IsA("TextLabel") and tonumber(string.match(label.Text, "(%d+)")) or nil
+	if not tiles then
+		return levels
+	end
+	for _, tile in ipairs(tiles:GetChildren()) do
+		for _, item in ipairs(tile:GetDescendants()) do
+			if item:IsA("TextLabel") then
+				local level = tonumber(string.match(item.Text, "^Lv%s*(%d+)"))
+				if level then
+					levels[tile.Name] = level
+					break
+				end
+			end
+		end
+	end
+	return levels
+end
+
+function Webhook:UpdateLevels()
+	self._seenLevels = self._seenLevels or {}
+	for uid, level in pairs(readHotbarLevels()) do
+		self._seenLevels[uid] = level
+	end
 end
 
 -- Equipped champions with their level, and the gain since the previous report
 function Webhook:ReadTeam()
+	self:UpdateLevels()
 	local data = PlayerData.Get()
 	local equipped = data and type(data.EquippedChampions) == "table" and data.EquippedChampions or {}
 	local champions = data and type(data.Champions) == "table" and data.Champions or {}
@@ -3680,7 +3709,7 @@ function Webhook:ReadTeam()
 			break
 		end
 		local champion = champions[uid]
-		local level = hotbarLevel(tostring(uid))
+		local level = self._seenLevels and self._seenLevels[tostring(uid)] or nil
 		if type(champion) == "table" then
 			local previous = self._levels[uid]
 			table.insert(team, {
@@ -3785,7 +3814,12 @@ end
 function Webhook:_raidLoop()
 	local handledEndAt = -math.huge
 	local pending = nil
+	local lastLevels = -math.huge
 	while self:IsRunning() do
+		if self.Config.ShowLevels and os.clock() - lastLevels >= 3 then
+			lastLevels = os.clock()
+			pcall(self.UpdateLevels, self)
+		end
 		if not pending and RaidEvents.Outcome and RaidEvents.EndedAt > handledEndAt then
 			handledEndAt = RaidEvents.EndedAt
 			if RaidEvents.IsRaid() ~= false and not MatchUI.IsTower() then

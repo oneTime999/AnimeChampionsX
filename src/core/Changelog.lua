@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.2",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Fixed champion levels showing as \"Lv ?\" in the raid webhook",
+		},
+	},
+	{
 		Version = "2.16.1",
 		Date = "Dec 5, 2026",
 		Changes = {
