@@ -103,6 +103,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.3",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Webhook: Curse Finger icon",
+		},
+	},
+	{
 		Version = "2.16.2",
 		Date = "Dec 5, 2026",
 		Changes = {
@@ -360,7 +367,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.16.2",
+	Version = "2.16.3",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -3044,6 +3051,7 @@ return {
 	},
 
 	RewardIcons = {
+		finger = "<:dedo:1578647240262557706>",
 		medal = "<:moedaraid1:1576004052079214682>",
 		key = "<:chave:1577355405598785588>",
 		["tower coin"] = "<:moedaraid2:1576071363297550446>",

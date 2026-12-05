@@ -41,6 +41,7 @@ return {
 	},
 
 	RewardIcons = {
+		finger = "<:dedo:1578647240262557706>",
 		medal = "<:moedaraid1:1576004052079214682>",
 		key = "<:chave:1577355405598785588>",
 		["tower coin"] = "<:moedaraid2:1576071363297550446>",

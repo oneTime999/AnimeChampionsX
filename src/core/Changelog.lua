@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.16.3",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Webhook: Curse Finger icon",
+		},
+	},
+	{
 		Version = "2.16.2",
 		Date = "Dec 5, 2026",
 		Changes = {
