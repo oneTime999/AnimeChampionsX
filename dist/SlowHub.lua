@@ -99,6 +99,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.1",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New interface released for everyone",
+		},
+	},
+	{
 		Version = "2.10.0",
 		Date = "Dec 4, 2026",
 		Changes = {
@@ -257,16 +264,15 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.10.0",
+	Version = "2.10.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
 }
 
+-- The new interface is released for everyone
 function Info.IsBeta()
-	local player = game:GetService("Players").LocalPlayer
-	local name = player and string.lower(player.Name) or ""
-	return table.find(Info.BetaUsers, name) ~= nil
+	return true
 end
 
 return Info

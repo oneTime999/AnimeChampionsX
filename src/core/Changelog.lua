@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.1",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New interface released for everyone",
+		},
+	},
+	{
 		Version = "2.10.0",
 		Date = "Dec 4, 2026",
 		Changes = {
