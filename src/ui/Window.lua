@@ -68,8 +68,10 @@ function Window:Build(app)
 	app.Fluent = Fluent
 
 	local win = Fluent:CreateWindow({
-		Title = Info.Name,
-		SubTitle = "v" .. Info.Version .. " | by " .. Info.Author,
+		Title = isBeta and 'Slow <font color="#8B7CF6">Hub</font>' or Info.Name,
+		SubTitle = isBeta and ("Anime Champions X  ·  v" .. Info.Version) or ("v" .. Info.Version .. " | by " .. Info.Author),
+		Logo = isBeta and "rbxassetid://113561419067782" or nil,
+		AccentTabs = isBeta,
 		TabWidth = isMobile and 120 or 160,
 		Size = isMobile and UDim2.fromOffset(470, 300) or UDim2.fromOffset(560, 420),
 		Acrylic = false,

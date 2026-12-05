@@ -124,6 +124,26 @@ function MatchUI.Watch(app)
 	watching = true
 
 	local network = Services.ReplicatedStorage:FindFirstChild("Network")
+	for _, name in ipairs({ "Lobby_Notice", "Departure_Refused", "MatchResults_VoteState" }) do
+		local notice = network and network:FindFirstChild(name)
+		if notice and notice:IsA("RemoteEvent") then
+			app:Connect(notice.OnClientEvent, function(...)
+				local parts = {}
+				for _, value in ipairs({ ... }) do
+					if type(value) == "table" then
+						local fields = {}
+						for key, item in pairs(value) do
+							table.insert(fields, tostring(key) .. "=" .. tostring(item))
+						end
+						table.insert(parts, "{" .. table.concat(fields, ", ") .. "}")
+					else
+						table.insert(parts, tostring(value))
+					end
+				end
+				Log.Add("%s: %s", name, table.concat(parts, " | "))
+			end)
+		end
+	end
 	local remote = network and network:FindFirstChild("MatchResults_OutcomeBanner")
 	if remote and remote:IsA("RemoteEvent") then
 		app:Connect(remote.OnClientEvent, function(data)

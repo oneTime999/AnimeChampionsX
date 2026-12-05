@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Retry keeps trying slowly when the raid limit (15/hour) blocks the replay",
+			"New look: logo in the title bar, accent tab icons, numbered card priority",
+		},
+	},
+	{
 		Version = "2.9.0",
 		Date = "Dec 4, 2026",
 		Changes = {

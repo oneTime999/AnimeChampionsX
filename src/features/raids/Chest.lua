@@ -389,7 +389,7 @@ function Chest.Run(raids)
 				startFighting("enemies came back", enemies)
 			elseif timerReset then
 				startFighting("HUD timer reset", enemies)
-			elseif now - retryEnteredAt >= cfg.RetryStateTimeout then
+			elseif now - retryEnteredAt >= cfg.RetryStateTimeout and enemies and not raids.DefeatAt then
 				startFighting("retry state timeout", enemies)
 			elseif normalNew and not enemies then
 				startEnding("VICTORY", "new normal chest " .. tostring(normalId))

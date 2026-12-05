@@ -99,6 +99,14 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Retry keeps trying slowly when the raid limit (15/hour) blocks the replay",
+			"New look: logo in the title bar, accent tab icons, numbered card priority",
+		},
+	},
+	{
 		Version = "2.9.0",
 		Date = "Dec 4, 2026",
 		Changes = {
@@ -249,7 +257,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.9.1",
+	Version = "2.10.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -1250,7 +1258,7 @@ function Chest.Run(raids)
 				startFighting("enemies came back", enemies)
 			elseif timerReset then
 				startFighting("HUD timer reset", enemies)
-			elseif now - retryEnteredAt >= cfg.RetryStateTimeout then
+			elseif now - retryEnteredAt >= cfg.RetryStateTimeout and enemies and not raids.DefeatAt then
 				startFighting("retry state timeout", enemies)
 			elseif normalNew and not enemies then
 				startEnding("VICTORY", "new normal chest " .. tostring(normalId))
@@ -1362,6 +1370,9 @@ return {
 	StageCycleInterval = 1.0,
 	RetryInterval = 5,
 	RetryRevoteDelay = 15,
+	RetryQuickVotes = 3,
+	RetrySlowDelay = 60,
+	RetryPopupGrace = 20,
 	RepositionDistance = 12,
 	PositionOffset = Vector3.new(0, 1.5, 3),
 	DismissClick = Vector2.new(0.12, 0.82),
@@ -1453,47 +1464,50 @@ function Stage.Run(raids)
 	end
 end
 
--- Sends one retry vote per match end. A second vote is only sent if, after RetryRevoteDelay,
--- nothing has reacted to the first one (no rewards popup, HUD timer still frozen), so a vote
--- can never land in the next match and skip its chests.
+-- Retry votes while the match is over. First vote right away, then a few quick re-votes,
+-- then one every RetrySlowDelay (covers the 15 raids/hour limit: the vote keeps being
+-- sent until the cooldown ends and the replay goes through). Never votes while a new
+-- match is running (HUD timer moving) or right after a rewards popup.
 function Stage.RunRetry(raids)
 	local cfg = raids.Config
-	local voted = false
+	local votes = 0
 	local voteAt = 0
 	local voteTimer = nil
-	local voteGeneration = 0
+	local popupGeneration = RewardsPopup.Generation
+	local popupAt = -math.huge
+	local limitLogged = false
 
 	while raids:IsRunning() do
+		if RewardsPopup.Generation ~= popupGeneration then
+			popupGeneration = RewardsPopup.Generation
+			popupAt = os.clock()
+		end
+
 		local allowed = raids.RetryAllowed and not raids.ChestPending and not raids.Busy
 		if allowed and Packs.FindNearestEnemy() ~= nil then
-			local defeatAt = raids.DefeatAt
-			allowed = defeatAt ~= nil and os.clock() - defeatAt <= cfg.DefeatRetryWindow
+			allowed = raids.DefeatAt ~= nil
 		end
 
 		if not allowed then
-			voted = false
+			votes = 0
+			limitLogged = false
 		elseif cfg.AutoRetry and raids:IsValidPlace() then
 			local now = os.clock()
 			local timer = MatchUI.GetTimerSeconds()
-			local send = false
+			local delay = votes < cfg.RetryQuickVotes and cfg.RetryRevoteDelay or cfg.RetrySlowDelay
+			local timerMoved = votes > 0 and timer ~= nil and voteTimer ~= nil and timer ~= voteTimer
+			local recentPopup = now - popupAt < cfg.RetryPopupGrace
 
-			if not voted then
-				send = true
-			elseif now - voteAt >= cfg.RetryRevoteDelay then
-				local popupSeen = RewardsPopup.Generation ~= voteGeneration
-				local timerMoved = timer ~= nil and voteTimer ~= nil and timer ~= voteTimer
-				if not popupSeen and not timerMoved then
-					send = true
-				end
-			end
-
-			if send then
-				voted = true
+			if votes == 0 or (now - voteAt >= delay and not timerMoved and not recentPopup) then
+				votes += 1
 				voteAt = now
 				voteTimer = timer
-				voteGeneration = RewardsPopup.Generation
 				raids.LastRetryVoteAt = now
-				Log.Add("Retry vote sent (timer %s)", tostring(timer))
+				if votes > cfg.RetryQuickVotes and not limitLogged then
+					limitLogged = true
+					Log.Add("Replay not starting (raid limit?), retrying every %ds", cfg.RetrySlowDelay)
+				end
+				Log.Add("Retry vote #%d sent (timer %s)", votes, tostring(timer))
 				Stage.VoteRetry()
 			end
 		end
@@ -3249,6 +3263,26 @@ function MatchUI.Watch(app)
 	watching = true
 
 	local network = Services.ReplicatedStorage:FindFirstChild("Network")
+	for _, name in ipairs({ "Lobby_Notice", "Departure_Refused", "MatchResults_VoteState" }) do
+		local notice = network and network:FindFirstChild(name)
+		if notice and notice:IsA("RemoteEvent") then
+			app:Connect(notice.OnClientEvent, function(...)
+				local parts = {}
+				for _, value in ipairs({ ... }) do
+					if type(value) == "table" then
+						local fields = {}
+						for key, item in pairs(value) do
+							table.insert(fields, tostring(key) .. "=" .. tostring(item))
+						end
+						table.insert(parts, "{" .. table.concat(fields, ", ") .. "}")
+					else
+						table.insert(parts, tostring(value))
+					end
+				end
+				Log.Add("%s: %s", name, table.concat(parts, " | "))
+			end)
+		end
+	end
 	local remote = network and network:FindFirstChild("MatchResults_OutcomeBanner")
 	if remote and remote:IsA("RemoteEvent") then
 		app:Connect(remote.OnClientEvent, function(data)
@@ -3805,8 +3839,10 @@ function Window:Build(app)
 	app.Fluent = Fluent
 
 	local win = Fluent:CreateWindow({
-		Title = Info.Name,
-		SubTitle = "v" .. Info.Version .. " | by " .. Info.Author,
+		Title = isBeta and 'Slow <font color="#8B7CF6">Hub</font>' or Info.Name,
+		SubTitle = isBeta and ("Anime Champions X  ·  v" .. Info.Version) or ("v" .. Info.Version .. " | by " .. Info.Author),
+		Logo = isBeta and "rbxassetid://113561419067782" or nil,
+		AccentTabs = isBeta,
 		TabWidth = isMobile and 120 or 160,
 		Size = isMobile and UDim2.fromOffset(470, 300) or UDim2.fromOffset(560, 420),
 		Acrylic = false,
