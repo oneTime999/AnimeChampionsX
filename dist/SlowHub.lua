@@ -95,6 +95,81 @@ end
 return App
 end
 
+modules["src/core/Changelog"] = function(...)
+-- Newest first. Shown in the Updates tab.
+return {
+	{
+		Version = "2.9.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New interface theme and Updates tab",
+			"Smooth open animation",
+		},
+	},
+	{
+		Version = "2.8.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Cards moved to their own tab with readable names",
+			"Smaller window on mobile",
+			"Solid background by default",
+		},
+	},
+	{
+		Version = "2.7.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New Tower tab",
+			"Infinite Tower run summary on the webhook",
+			"Fire Clan and Ant Hive added to Auto Join",
+			"New emojis for tower rewards",
+		},
+	},
+	{
+		Version = "2.6.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Auto claim Infinite Tower floor rewards",
+			"Raid logic no longer runs inside the Tower",
+		},
+	},
+	{
+		Version = "2.5.0",
+		Date = "Dec 2, 2026",
+		Changes = {
+			"Raid Auto Join from the lobby (map + tier)",
+			"Summon up to 30 per pull",
+			"Ant banner added",
+		},
+	},
+	{
+		Version = "2.4.0",
+		Date = "Dec 2, 2026",
+		Changes = {
+			"Cards are read straight from the vote screen",
+			"Webhook shows the full date and time",
+		},
+	},
+	{
+		Version = "2.3.0",
+		Date = "Dec 1, 2026",
+		Changes = {
+			"Chests tracked by ChestId every match",
+			"Big chest only opened with a Raid Key",
+			"One retry vote per match end",
+		},
+	},
+	{
+		Version = "2.2.0",
+		Date = "Dec 1, 2026",
+		Changes = {
+			"Raid log with Copy raid log button",
+			"Webhook includes rewards granted after retry",
+		},
+	},
+}
+end
+
 modules["src/core/Character"] = function(...)
 local Import = ...
 local Services = Import("src/core/Services")
@@ -172,11 +247,21 @@ return Http
 end
 
 modules["src/core/Info"] = function(...)
-return {
+local Info = {
 	Name = "Slow Hub",
-	Version = "2.8.0",
+	Version = "2.9.0",
 	Author = "onetime.999",
+	-- Users that get the new interface (Roblox usernames, lowercase)
+	BetaUsers = { "do_one99" },
 }
+
+function Info.IsBeta()
+	local player = game:GetService("Players").LocalPlayer
+	local name = player and string.lower(player.Name) or ""
+	return table.find(Info.BetaUsers, name) ~= nil
+end
+
+return Info
 end
 
 modules["src/core/Input"] = function(...)
@@ -3668,7 +3753,39 @@ local TABS = {
 	"src/ui/tabs/Settings",
 }
 
+local LAST_VERSION_FILE = Info.Name .. "/last_version.txt"
+
+local function readLastVersion()
+	local ok, value = pcall(function()
+		return isfile(LAST_VERSION_FILE) and readfile(LAST_VERSION_FILE) or nil
+	end)
+	return ok and value or nil
+end
+
+local function writeLastVersion()
+	pcall(function()
+		if not isfolder(Info.Name) then
+			makefolder(Info.Name)
+		end
+		writefile(LAST_VERSION_FILE, Info.Version)
+	end)
+end
+
+local function playOpenAnimation(win)
+	local root = win and win.Root
+	if not root then
+		return
+	end
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.94
+	scale.Parent = root
+	game:GetService("TweenService")
+		:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+end
+
 function Window:Build(app)
+	local isBeta = Info.IsBeta()
 	local UserInputService = game:GetService("UserInputService")
 	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	local Fluent
@@ -3693,12 +3810,22 @@ function Window:Build(app)
 		TabWidth = isMobile and 120 or 160,
 		Size = isMobile and UDim2.fromOffset(470, 300) or UDim2.fromOffset(560, 420),
 		Acrylic = false,
-		Theme = "Dark",
+		Theme = isBeta and "Slow" or "Dark",
 		MinimizeKey = Enum.KeyCode.LeftControl,
 	})
 	app.Window = win
+	app.IsBeta = isBeta
 
-	for _, path in ipairs(TABS) do
+	if isBeta then
+		pcall(playOpenAnimation, win)
+	end
+
+	local tabs = table.clone(TABS)
+	if isBeta then
+		table.insert(tabs, #tabs, "src/ui/tabs/Updates")
+	end
+
+	for _, path in ipairs(tabs) do
 		local tab = Import(path)
 		if tab then
 			pcall(tab.Build, tab, win, app, Fluent)
@@ -3707,11 +3834,16 @@ function Window:Build(app)
 
 	win:SelectTab(1)
 
+	local updated = isBeta and readLastVersion() ~= Info.Version
 	Fluent:Notify({
 		Title = Info.Name,
-		Content = "Loaded successfully!",
+		Content = updated and ("Updated to v" .. Info.Version) or "Loaded successfully!",
+		SubContent = updated and "See what's new in the Updates tab" or nil,
 		Duration = 5,
 	})
+	if isBeta then
+		writeLastVersion()
+	end
 
 	local options = Fluent.Options or {}
 	Store.Apply(options, Store.Load())
@@ -4045,7 +4177,13 @@ function SettingsTab:Build(win, app, Fluent)
 
 	if InterfaceManager then
 		InterfaceManager:SetLibrary(Fluent)
-		InterfaceManager:SetFolder(folder .. "/interface")
+		if app.IsBeta then
+			InterfaceManager.Settings.Theme = "Slow"
+			InterfaceManager.Settings.Transparency = false
+			InterfaceManager:SetFolder(folder .. "/interface_v2")
+		else
+			InterfaceManager:SetFolder(folder .. "/interface")
+		end
 		InterfaceManager:BuildInterfaceSection(tab)
 	end
 
@@ -4157,6 +4295,52 @@ function TowerTab:Build(win, app, Fluent)
 end
 
 return TowerTab
+end
+
+modules["src/ui/tabs/Updates"] = function(...)
+local UpdatesTab = {}
+
+local function bullets(changes)
+	local lines = {}
+	for _, change in ipairs(changes) do
+		table.insert(lines, "•  " .. change)
+	end
+	return table.concat(lines, "\n")
+end
+
+function UpdatesTab:Build(win, app, Fluent)
+	local Info = app.Import("src/core/Info")
+	local Changelog = app.Import("src/core/Changelog") or {}
+
+	local tab = win:AddTab({ Title = "Updates", Icon = "newspaper" })
+
+	local latest = Changelog[1]
+	if latest then
+		local current = tab:AddSection("Latest")
+		current:AddParagraph({
+			Title = string.format("v%s  ·  %s", latest.Version, latest.Date),
+			Content = bullets(latest.Changes),
+		})
+	end
+
+	if #Changelog > 1 then
+		local history = tab:AddSection("Previous")
+		for index = 2, #Changelog do
+			local entry = Changelog[index]
+			history:AddParagraph({
+				Title = string.format("v%s  ·  %s", entry.Version, entry.Date),
+				Content = bullets(entry.Changes),
+			})
+		end
+	end
+
+	tab:AddSection("About"):AddParagraph({
+		Title = Info.Name .. " v" .. Info.Version,
+		Content = "Made by " .. Info.Author,
+	})
+end
+
+return UpdatesTab
 end
 
 modules["src/ui/tabs/Webhook"] = function(...)

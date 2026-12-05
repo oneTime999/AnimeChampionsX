@@ -1,0 +1,72 @@
+-- Newest first. Shown in the Updates tab.
+return {
+	{
+		Version = "2.9.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New interface theme and Updates tab",
+			"Smooth open animation",
+		},
+	},
+	{
+		Version = "2.8.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Cards moved to their own tab with readable names",
+			"Smaller window on mobile",
+			"Solid background by default",
+		},
+	},
+	{
+		Version = "2.7.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"New Tower tab",
+			"Infinite Tower run summary on the webhook",
+			"Fire Clan and Ant Hive added to Auto Join",
+			"New emojis for tower rewards",
+		},
+	},
+	{
+		Version = "2.6.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Auto claim Infinite Tower floor rewards",
+			"Raid logic no longer runs inside the Tower",
+		},
+	},
+	{
+		Version = "2.5.0",
+		Date = "Dec 2, 2026",
+		Changes = {
+			"Raid Auto Join from the lobby (map + tier)",
+			"Summon up to 30 per pull",
+			"Ant banner added",
+		},
+	},
+	{
+		Version = "2.4.0",
+		Date = "Dec 2, 2026",
+		Changes = {
+			"Cards are read straight from the vote screen",
+			"Webhook shows the full date and time",
+		},
+	},
+	{
+		Version = "2.3.0",
+		Date = "Dec 1, 2026",
+		Changes = {
+			"Chests tracked by ChestId every match",
+			"Big chest only opened with a Raid Key",
+			"One retry vote per match end",
+		},
+	},
+	{
+		Version = "2.2.0",
+		Date = "Dec 1, 2026",
+		Changes = {
+			"Raid log with Copy raid log button",
+			"Webhook includes rewards granted after retry",
+		},
+	},
+}
