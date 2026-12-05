@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.3",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Only one file is saved now (Slow Hub/settings.json); old extra files are removed",
+		},
+	},
+	{
 		Version = "2.10.2",
 		Date = "Dec 4, 2026",
 		Changes = {

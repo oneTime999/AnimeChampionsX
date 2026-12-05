@@ -99,6 +99,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.10.3",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Only one file is saved now (Slow Hub/settings.json); old extra files are removed",
+		},
+	},
+	{
 		Version = "2.10.2",
 		Date = "Dec 4, 2026",
 		Changes = {
@@ -272,7 +279,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.10.2",
+	Version = "2.10.3",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -333,10 +340,7 @@ local Log = {
 	Max = 400,
 }
 
-local FILE = Info.Name .. "/raid_log.txt"
 local started = os.clock()
-local dirty = false
-local writer = false
 
 function Log.Add(fmt, ...)
 	local ok, text = pcall(string.format, fmt, ...)
@@ -347,32 +351,13 @@ function Log.Add(fmt, ...)
 	if #Log.Lines > Log.Max then
 		table.remove(Log.Lines, 1)
 	end
-	dirty = true
 end
 
 function Log.Text()
 	return table.concat(Log.Lines, "\n")
 end
 
-function Log.Start(app)
-	if writer or type(writefile) ~= "function" then
-		return
-	end
-	writer = true
-	task.spawn(function()
-		while app.Running do
-			task.wait(3)
-			if dirty then
-				dirty = false
-				pcall(function()
-					if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(Info.Name) then
-						makefolder(Info.Name)
-					end
-					writefile(FILE, Log.Text())
-				end)
-			end
-		end
-	end)
+function Log.Start()
 end
 
 return Log
@@ -463,12 +448,15 @@ local FOLDER = Info.Name
 local FILE = FOLDER .. "/settings.json"
 local SUPPORTED = { Toggle = true, Slider = true, Dropdown = true, Input = true, PriorityList = true }
 local IGNORED = {
-	InterfaceTheme = true,
-	AcrylicToggle = true,
-	TransparentToggle = true,
 	MenuKeybind = true,
 	Raids_CardAdd = true,
 }
+local META_KEY = "__meta"
+local OLD_FILES = { "raid_log.txt", "status_last_sent.txt", "last_version.txt" }
+local OLD_FOLDERS = { "interface", "interface_v2", "configs" }
+
+local meta = {}
+local dirty = false
 
 local function canUseFiles()
 	return type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
@@ -484,7 +472,39 @@ function Store.Load()
 		end
 		return Services.HttpService:JSONDecode(readfile(FILE))
 	end)
-	return ok and type(data) == "table" and data or {}
+	data = ok and type(data) == "table" and data or {}
+	if type(data[META_KEY]) == "table" then
+		meta = data[META_KEY]
+	end
+	data[META_KEY] = nil
+	return data
+end
+
+function Store.GetMeta(key)
+	return meta[key]
+end
+
+function Store.SetMeta(key, value)
+	meta[key] = value
+	dirty = true
+end
+
+-- Removes files written by older versions; only settings.json is kept
+function Store.CleanOldFiles()
+	pcall(function()
+		for _, name in ipairs(OLD_FILES) do
+			local path = FOLDER .. "/" .. name
+			if isfile(path) then
+				delfile(path)
+			end
+		end
+		for _, name in ipairs(OLD_FOLDERS) do
+			local path = FOLDER .. "/" .. name
+			if isfolder(path) then
+				delfolder(path)
+			end
+		end
+	end)
 end
 
 local function write(data)
@@ -495,7 +515,9 @@ local function write(data)
 		if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(FOLDER) then
 			makefolder(FOLDER)
 		end
+		data[META_KEY] = meta
 		writefile(FILE, Services.HttpService:JSONEncode(data))
+		data[META_KEY] = nil
 	end)
 end
 
@@ -515,6 +537,7 @@ end
 
 function Store.Apply(options, saved)
 	local order = { "PriorityList", "Dropdown", "Input", "Slider", "Toggle" }
+	saved[META_KEY] = nil
 	for _, kind in ipairs(order) do
 		for idx, value in pairs(saved) do
 			local option = options[idx]
@@ -532,8 +555,9 @@ function Store.Watch(app, options)
 			task.wait(1)
 			local data = snapshot(options)
 			local ok, encoded = pcall(Services.HttpService.JSONEncode, Services.HttpService, data)
-			if ok and encoded ~= last then
+			if ok and (encoded ~= last or dirty) then
 				last = encoded
+				dirty = false
 				write(data)
 			end
 		end
@@ -2563,28 +2587,14 @@ function Webhook:SendStatus()
 	return self:Post(Embed.Status(cfg, resources, Services.Workspace.DistributedGameTime))
 end
 
-local STATUS_FILE = "Slow Hub/status_last_sent.txt"
+local Store = Import("src/core/Store")
 
 local function readLastSent()
-	if type(readfile) ~= "function" or type(isfile) ~= "function" then
-		return nil
-	end
-	local ok, value = pcall(function()
-		return isfile(STATUS_FILE) and tonumber(readfile(STATUS_FILE)) or nil
-	end)
-	return ok and value or nil
+	return tonumber(Store.GetMeta("StatusLastSent"))
 end
 
 local function writeLastSent(value)
-	if type(writefile) ~= "function" then
-		return
-	end
-	pcall(function()
-		if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("Slow Hub") then
-			makefolder("Slow Hub")
-		end
-		writefile(STATUS_FILE, tostring(value))
-	end)
+	Store.SetMeta("StatusLastSent", value)
 end
 
 function Webhook:_statusLoop()
@@ -3801,22 +3811,12 @@ local TABS = {
 	"src/ui/tabs/Settings",
 }
 
-local LAST_VERSION_FILE = Info.Name .. "/last_version.txt"
-
 local function readLastVersion()
-	local ok, value = pcall(function()
-		return isfile(LAST_VERSION_FILE) and readfile(LAST_VERSION_FILE) or nil
-	end)
-	return ok and value or nil
+	return Store.GetMeta("LastVersion")
 end
 
 local function writeLastVersion()
-	pcall(function()
-		if not isfolder(Info.Name) then
-			makefolder(Info.Name)
-		end
-		writefile(LAST_VERSION_FILE, Info.Version)
-	end)
+	Store.SetMeta("LastVersion", Info.Version)
 end
 
 local function playOpenAnimation(win)
@@ -3896,6 +3896,7 @@ function Window:Build(app)
 	end
 
 	local options = Fluent.Options or {}
+	Store.CleanOldFiles()
 	Store.Apply(options, Store.Load())
 	Store.Watch(app, options)
 
@@ -4205,13 +4206,9 @@ function SettingsTab:Build(win, app, Fluent)
 
 	if InterfaceManager then
 		InterfaceManager:SetLibrary(Fluent)
-		if app.IsBeta then
-			InterfaceManager.Settings.Theme = "Slow"
-			InterfaceManager.Settings.Transparency = false
-			InterfaceManager:SetFolder(folder .. "/interface_v2")
-		else
-			InterfaceManager:SetFolder(folder .. "/interface")
-		end
+		InterfaceManager.FileSystemAvailable = false
+		InterfaceManager.Settings.Theme = "Slow"
+		InterfaceManager.Settings.Transparency = false
 		InterfaceManager:BuildInterfaceSection(tab)
 	end
 

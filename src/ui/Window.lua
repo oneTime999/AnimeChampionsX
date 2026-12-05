@@ -16,22 +16,12 @@ local TABS = {
 	"src/ui/tabs/Settings",
 }
 
-local LAST_VERSION_FILE = Info.Name .. "/last_version.txt"
-
 local function readLastVersion()
-	local ok, value = pcall(function()
-		return isfile(LAST_VERSION_FILE) and readfile(LAST_VERSION_FILE) or nil
-	end)
-	return ok and value or nil
+	return Store.GetMeta("LastVersion")
 end
 
 local function writeLastVersion()
-	pcall(function()
-		if not isfolder(Info.Name) then
-			makefolder(Info.Name)
-		end
-		writefile(LAST_VERSION_FILE, Info.Version)
-	end)
+	Store.SetMeta("LastVersion", Info.Version)
 end
 
 local function playOpenAnimation(win)
@@ -111,6 +101,7 @@ function Window:Build(app)
 	end
 
 	local options = Fluent.Options or {}
+	Store.CleanOldFiles()
 	Store.Apply(options, Store.Load())
 	Store.Watch(app, options)
 

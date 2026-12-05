@@ -8,13 +8,9 @@ function SettingsTab:Build(win, app, Fluent)
 
 	if InterfaceManager then
 		InterfaceManager:SetLibrary(Fluent)
-		if app.IsBeta then
-			InterfaceManager.Settings.Theme = "Slow"
-			InterfaceManager.Settings.Transparency = false
-			InterfaceManager:SetFolder(folder .. "/interface_v2")
-		else
-			InterfaceManager:SetFolder(folder .. "/interface")
-		end
+		InterfaceManager.FileSystemAvailable = false
+		InterfaceManager.Settings.Theme = "Slow"
+		InterfaceManager.Settings.Transparency = false
 		InterfaceManager:BuildInterfaceSection(tab)
 	end
 
