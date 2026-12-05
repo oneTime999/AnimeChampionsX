@@ -23,6 +23,7 @@ App:Register("farm", Import("src/features/farm/init"))
 App:Register("summon", Import("src/features/summon/init"))
 App:Register("reroll", Import("src/features/reroll/init"))
 App:Register("rewards", Import("src/features/rewards/init"))
+App:Register("merchant", Import("src/features/merchant/init"))
 App:Register("raidjoin", Import("src/features/raidjoin/init"))
 App:Register("raids", Import("src/features/raids/init"))
 App:Register("webhook", Import("src/features/webhook/init"))
@@ -101,6 +102,15 @@ end
 modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
+	{
+		Version = "2.14.0",
+		Date = "Dec 5, 2026",
+		Changes = {
+			"Auto Buy in the Lobby tab: Raid, Tower and Gold Merchant",
+			"Selected items share the currency evenly, weekly limits respected",
+			"Keep at least a chosen amount of each currency (Gold keeps 10M by default)",
+		},
+	},
 	{
 		Version = "2.13.0",
 		Date = "Dec 4, 2026",
@@ -320,7 +330,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.13.0",
+	Version = "2.14.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -784,6 +794,243 @@ function Farm:Stop()
 end
 
 return Farm
+end
+
+modules["src/features/merchant/Config"] = function(...)
+return {
+	Selected = {
+		RaidMerchant = {},
+		TowerMerchant = {},
+		GoldMerchant = {},
+	},
+	Keep = {
+		raid_medal = 0,
+		tower_coin = 0,
+		gold = 10000000,
+	},
+
+	Merchants = {
+		{ Id = "RaidMerchant", Title = "Raid Merchant", Currency = "raid_medal", CurrencyName = "Raid Medals" },
+		{ Id = "TowerMerchant", Title = "Tower Merchant", Currency = "tower_coin", CurrencyName = "Tower Coins" },
+		{ Id = "GoldMerchant", Title = "Gold Merchant", Currency = "gold", CurrencyName = "Gold" },
+	},
+
+	-- Offers as listed by Config.MerchantCatalog, used only if the game module cannot be read
+	Fallback = {
+		RaidMerchant = {
+			currencyId = "raid_medal",
+			offers = {
+				{ itemId = "trait_tokens", price = 10 },
+				{ itemId = "secret_fruit", price = 500, weeklyLimit = 5 },
+				{ itemId = "luck_booster", price = 100 },
+				{ itemId = "shiny_token", price = 1000, weeklyLimit = 3 },
+			},
+		},
+		TowerMerchant = {
+			currencyId = "tower_coin",
+			offers = {
+				{ itemId = "stat_reroll", price = 10 },
+				{ itemId = "stat_lock", price = 100 },
+				{ itemId = "gold_booster", price = 100 },
+				{ itemId = "xp_booster", price = 100 },
+				{ itemId = "damage_booster", price = 100 },
+			},
+		},
+		GoldMerchant = {
+			currencyId = "gold",
+			offers = {
+				{ itemId = "alien_fruit", price = 100 },
+				{ itemId = "pirate_fruit", price = 300 },
+				{ itemId = "ninja_fruit", price = 1000 },
+				{ itemId = "city_fruit", price = 2500 },
+				{ itemId = "ant_fruit", price = 8000 },
+			},
+		},
+	},
+
+	Interval = 20,
+	MaxQuantity = 99,
+	ResultTimeout = 3,
+	FailBackoff = 3600,
+	FirstMonday = 20752,
+}
+end
+
+modules["src/features/merchant/init"] = function(...)
+local Import = ...
+local Services = Import("src/core/Services")
+local Remotes = Import("src/core/Remotes")
+local Places = Import("src/core/Places")
+local PlayerData = Import("src/game/PlayerData")
+local Log = Import("src/core/Log")
+
+-- Auto Buy. The game buys with PurchaseMerchantOffer(merchantId, offerIndex, quantity),
+-- offers come from Config.MerchantCatalog.get(merchantId).offers (price per pack, optional weeklyLimit).
+-- The selected offers of a merchant split its currency evenly (same amount spent on each).
+local Merchant = {
+	Name = "Merchant",
+	Config = Import("src/features/merchant/Config"),
+	_running = false,
+}
+
+local blocked = {}
+local warpedAt = -math.huge
+
+function Merchant:Init(app)
+	self.App = app
+	self:Start()
+end
+
+function Merchant:IsRunning()
+	return self._running and self.App.Running
+end
+
+function Merchant.ItemName(itemId)
+	local text = string.gsub(tostring(itemId), "_", " ")
+	return (string.gsub(text, "(%a)(%w*)", function(first, rest)
+		return string.upper(first) .. rest
+	end))
+end
+
+function Merchant.Catalog(merchantId)
+	local catalog = PlayerData.Module("Config.MerchantCatalog")
+	if type(catalog) == "table" and type(catalog.get) == "function" then
+		local ok, merchant = pcall(catalog.get, merchantId)
+		if ok and type(merchant) == "table" and type(merchant.offers) == "table" then
+			return merchant
+		end
+	end
+	return Merchant.Config.Fallback[merchantId]
+end
+
+-- Item ids sold by a merchant, in the game's order
+function Merchant.ItemIds(merchantId)
+	local merchant = Merchant.Catalog(merchantId)
+	local ids = {}
+	if merchant then
+		for index = 1, #merchant.offers do
+			local offer = merchant.offers[index]
+			if type(offer) == "table" and offer.itemId then
+				table.insert(ids, tostring(offer.itemId))
+			end
+		end
+	end
+	return ids
+end
+
+local function weeklyLeft(data, merchantId, offer)
+	local limit = tonumber(offer.weeklyLimit)
+	if not limit then
+		return math.huge
+	end
+	local buys = type(data.MerchantWeeklyBuys) == "table" and data.MerchantWeeklyBuys[merchantId .. ":" .. tostring(offer.itemId)] or nil
+	local day = math.floor(Services.Workspace:GetServerTimeNow() / 86400)
+	local week = math.floor((day - Merchant.Config.FirstMonday) / 7)
+	local used = 0
+	if type(buys) == "table" and tonumber(buys.week) == week then
+		used = tonumber(buys.count) or 0
+	end
+	return math.max(0, limit - used)
+end
+
+-- Sends one purchase and waits for the currency to drop; walks to the Market once if refused
+function Merchant:_purchase(merchantId, currency, index, quantity)
+	local key = merchantId .. ":" .. index
+	for attempt = 1, 2 do
+		local before = PlayerData.Item(currency)
+		Log.Add("Buying %s #%d x%d", merchantId, index, quantity)
+		Remotes.Invoke("PurchaseMerchantOffer", merchantId, index, quantity)
+		local deadline = os.clock() + self.Config.ResultTimeout
+		while os.clock() < deadline do
+			if PlayerData.Item(currency) < before then
+				return true
+			end
+			task.wait(0.1)
+		end
+		if attempt == 1 and os.clock() - warpedAt > 60 then
+			warpedAt = os.clock()
+			Remotes.Invoke("HubWarp_Request", "Market")
+			task.wait(2)
+		else
+			break
+		end
+	end
+	blocked[key] = os.clock() + self.Config.FailBackoff
+	Log.Add("Purchase %s refused, retrying in 1h", key)
+	return false
+end
+
+function Merchant:_buyFrom(data, entry)
+	local cfg = self.Config
+	local selected = cfg.Selected[entry.Id]
+	if type(selected) ~= "table" or not next(selected) then
+		return
+	end
+	local merchant = Merchant.Catalog(entry.Id)
+	if not merchant then
+		return
+	end
+	local currency = tostring(merchant.currencyId or entry.Currency)
+
+	local wanted = {}
+	for index = 1, #merchant.offers do
+		local offer = merchant.offers[index]
+		local price = type(offer) == "table" and tonumber(offer.price) or nil
+		if price and price > 0 and selected[tostring(offer.itemId)] and (blocked[entry.Id .. ":" .. index] or 0) <= os.clock() then
+			local left = weeklyLeft(data, entry.Id, offer)
+			if left > 0 then
+				table.insert(wanted, { Index = index, Price = price, Left = left })
+			end
+		end
+	end
+	if #wanted == 0 then
+		return
+	end
+
+	local budget = PlayerData.Item(currency) - (tonumber(cfg.Keep[currency]) or 0)
+	local share = budget / #wanted
+
+	for _, offer in ipairs(wanted) do
+		if not self:IsRunning() then
+			return
+		end
+		local quantity = math.min(math.floor(math.min(share, budget) / offer.Price), offer.Left, cfg.MaxQuantity)
+		if quantity >= 1 then
+			if self:_purchase(entry.Id, currency, offer.Index, quantity) then
+				budget -= quantity * offer.Price
+			end
+			task.wait(0.5)
+		end
+	end
+end
+
+function Merchant:_loop()
+	while self:IsRunning() do
+		if game.PlaceId == Places.Lobby then
+			local data = PlayerData.Get()
+			if data then
+				for _, entry in ipairs(self.Config.Merchants) do
+					pcall(self._buyFrom, self, data, entry)
+				end
+			end
+		end
+		task.wait(self.Config.Interval)
+	end
+end
+
+function Merchant:Start()
+	if self._running then
+		return
+	end
+	self._running = true
+	task.spawn(self._loop, self)
+end
+
+function Merchant:Stop()
+	self._running = false
+end
+
+return Merchant
 end
 
 modules["src/features/performance/init"] = function(...)
@@ -5394,6 +5641,45 @@ function LobbyTab:Build(win, app, Fluent)
 		:OnChanged(function(value)
 			cfg.AutoDamageBooster = value
 		end)
+
+	local merchant = app:Get("merchant")
+	if merchant then
+		local buyCfg = merchant.Config
+		local buy = tab:AddSection("Auto Buy (in the lobby)")
+		for _, entry in ipairs(buyCfg.Merchants) do
+			local names, idByName = {}, {}
+			for _, itemId in ipairs(merchant.ItemIds(entry.Id)) do
+				local name = merchant.ItemName(itemId)
+				table.insert(names, name)
+				idByName[name] = itemId
+			end
+			buy:AddDropdown("Buy_" .. entry.Id, {
+				Title = entry.Title,
+				Description = "Paid with " .. entry.CurrencyName,
+				Values = names,
+				Multi = true,
+				Default = {},
+			}):OnChanged(function(value)
+				local set = {}
+				for name, on in pairs(value) do
+					if on and idByName[name] then
+						set[idByName[name]] = true
+					end
+				end
+				buyCfg.Selected[entry.Id] = set
+			end)
+		end
+		for _, entry in ipairs(buyCfg.Merchants) do
+			buy:AddInput("Buy_Keep_" .. entry.Currency, {
+				Title = "Keep at least (" .. entry.CurrencyName .. ")",
+				Default = tostring(buyCfg.Keep[entry.Currency] or 0),
+				Numeric = true,
+				Finished = true,
+			}):OnChanged(function(text)
+				buyCfg.Keep[entry.Currency] = math.max(0, tonumber(text) or 0)
+			end)
+		end
+	end
 
 	local warps = tab:AddSection("Teleports")
 	for _, warp in ipairs(cfg.Warps) do

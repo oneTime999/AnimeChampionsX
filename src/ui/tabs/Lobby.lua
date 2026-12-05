@@ -30,6 +30,45 @@ function LobbyTab:Build(win, app, Fluent)
 			cfg.AutoDamageBooster = value
 		end)
 
+	local merchant = app:Get("merchant")
+	if merchant then
+		local buyCfg = merchant.Config
+		local buy = tab:AddSection("Auto Buy (in the lobby)")
+		for _, entry in ipairs(buyCfg.Merchants) do
+			local names, idByName = {}, {}
+			for _, itemId in ipairs(merchant.ItemIds(entry.Id)) do
+				local name = merchant.ItemName(itemId)
+				table.insert(names, name)
+				idByName[name] = itemId
+			end
+			buy:AddDropdown("Buy_" .. entry.Id, {
+				Title = entry.Title,
+				Description = "Paid with " .. entry.CurrencyName,
+				Values = names,
+				Multi = true,
+				Default = {},
+			}):OnChanged(function(value)
+				local set = {}
+				for name, on in pairs(value) do
+					if on and idByName[name] then
+						set[idByName[name]] = true
+					end
+				end
+				buyCfg.Selected[entry.Id] = set
+			end)
+		end
+		for _, entry in ipairs(buyCfg.Merchants) do
+			buy:AddInput("Buy_Keep_" .. entry.Currency, {
+				Title = "Keep at least (" .. entry.CurrencyName .. ")",
+				Default = tostring(buyCfg.Keep[entry.Currency] or 0),
+				Numeric = true,
+				Finished = true,
+			}):OnChanged(function(text)
+				buyCfg.Keep[entry.Currency] = math.max(0, tonumber(text) or 0)
+			end)
+		end
+	end
+
 	local warps = tab:AddSection("Teleports")
 	for _, warp in ipairs(cfg.Warps) do
 		warps:AddButton({
