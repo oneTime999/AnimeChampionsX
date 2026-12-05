@@ -14,6 +14,23 @@ function SettingsTab:Build(win, app, Fluent)
 		InterfaceManager:BuildInterfaceSection(tab)
 	end
 
+	local performance = app:Get("performance")
+	if performance then
+		local perf = tab:AddSection("Performance")
+		perf:AddToggle("Perf_LowGraphics", { Title = "Low Graphics", Default = false })
+			:OnChanged(function(v)
+				if v ~= performance.LowGraphics then
+					performance:SetLowGraphics(v)
+				end
+			end)
+		perf:AddToggle("Perf_Disable3D", { Title = "Disable 3D Rendering", Default = false })
+			:OnChanged(function(v)
+				if v ~= performance.Disable3D then
+					performance:SetDisable3D(v)
+				end
+			end)
+	end
+
 	local rejoin = app:Get("rejoin")
 	if rejoin then
 		local session = tab:AddSection("Session")

@@ -38,6 +38,8 @@ src/
 │   ├── summon/
 │   │   ├── init.lua        -- auto summon 10x from a banner
 │   │   └── Config.lua      -- banners and defaults
+│   ├── performance/
+│   │   └── init.lua        -- low graphics / disable 3D rendering
 │   ├── antiafk/
 │   │   └── init.lua        -- always-on anti AFK (PC + mobile)
 │   ├── rejoin/

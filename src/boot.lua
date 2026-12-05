@@ -11,6 +11,7 @@ pcall(function()
 	Import("src/core/Log").Start(App)
 end)
 
+App:Register("performance", Import("src/features/performance/init"))
 App:Register("antiafk", Import("src/features/antiafk/init"))
 App:Register("rejoin", Import("src/features/rejoin/init"))
 App:Register("farm", Import("src/features/farm/init"))

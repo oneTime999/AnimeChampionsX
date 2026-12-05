@@ -16,6 +16,7 @@ pcall(function()
 	Import("src/core/Log").Start(App)
 end)
 
+App:Register("performance", Import("src/features/performance/init"))
 App:Register("antiafk", Import("src/features/antiafk/init"))
 App:Register("rejoin", Import("src/features/rejoin/init"))
 App:Register("farm", Import("src/features/farm/init"))
@@ -98,6 +99,13 @@ end
 modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
+	{
+		Version = "2.11.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Performance section in Settings: Low Graphics and Disable 3D Rendering",
+		},
+	},
 	{
 		Version = "2.10.4",
 		Date = "Dec 4, 2026",
@@ -288,7 +296,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.10.4",
+	Version = "2.11.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -750,6 +758,190 @@ function Farm:Stop()
 end
 
 return Farm
+end
+
+modules["src/features/performance/init"] = function(...)
+local Import = ...
+local Services = Import("src/core/Services")
+
+-- Client-side performance mode. Only visual objects are touched; prompts, GUIs used by
+-- the farm (HUD, cards, rewards, results) and game logic are left alone.
+local Performance = {
+	Name = "Performance",
+	LowGraphics = false,
+	Disable3D = false,
+}
+
+local EFFECT_CLASSES = {
+	ParticleEmitter = true,
+	Trail = true,
+	Beam = true,
+	Smoke = true,
+	Fire = true,
+	Sparkles = true,
+	Highlight = true,
+	PointLight = true,
+	SpotLight = true,
+	SurfaceLight = true,
+}
+local POST_EFFECTS = {
+	BloomEffect = true,
+	BlurEffect = true,
+	SunRaysEffect = true,
+	ColorCorrectionEffect = true,
+	DepthOfFieldEffect = true,
+}
+local HIDDEN_GUIS = { "ScreenBillboards" }
+
+local saved = setmetatable({}, { __mode = "k" })
+local lightingSaved = nil
+local addedConnection = nil
+
+local function remember(object, property, value)
+	saved[object] = saved[object] or {}
+	if saved[object][property] == nil then
+		saved[object][property] = object[property]
+	end
+	object[property] = value
+end
+
+local function lowerObject(object)
+	local class = object.ClassName
+	if EFFECT_CLASSES[class] then
+		pcall(remember, object, "Enabled", false)
+	elseif class == "Decal" or class == "Texture" then
+		pcall(remember, object, "Transparency", 1)
+	elseif object:IsA("BasePart") then
+		pcall(remember, object, "CastShadow", false)
+	elseif class == "Explosion" then
+		pcall(remember, object, "Visible", false)
+	end
+end
+
+local function applyLighting()
+	local Lighting = Services.Lighting
+	lightingSaved = lightingSaved or {
+		GlobalShadows = Lighting.GlobalShadows,
+		FogEnd = Lighting.FogEnd,
+	}
+	Lighting.GlobalShadows = false
+	Lighting.FogEnd = 1e6
+	for _, child in ipairs(Lighting:GetChildren()) do
+		if POST_EFFECTS[child.ClassName] then
+			pcall(remember, child, "Enabled", false)
+		elseif child:IsA("Atmosphere") then
+			pcall(remember, child, "Density", 0)
+			pcall(remember, child, "Haze", 0)
+			pcall(remember, child, "Glare", 0)
+		end
+	end
+
+	local terrain = Services.Workspace:FindFirstChildOfClass("Terrain")
+	if terrain then
+		pcall(remember, terrain, "WaterWaveSize", 0)
+		pcall(remember, terrain, "WaterWaveSpeed", 0)
+		pcall(remember, terrain, "WaterReflectance", 0)
+		pcall(remember, terrain, "Decoration", false)
+		local clouds = terrain:FindFirstChildOfClass("Clouds")
+		if clouds then
+			pcall(remember, clouds, "Enabled", false)
+		end
+	end
+
+	pcall(function()
+		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+	end)
+end
+
+local function setDamageNumbers(visible)
+	local gui = Services.LocalPlayer:FindFirstChild("PlayerGui")
+	for _, name in ipairs(HIDDEN_GUIS) do
+		local screen = gui and gui:FindFirstChild(name)
+		if screen and screen:IsA("ScreenGui") then
+			if visible then
+				if saved[screen] and saved[screen].Enabled ~= nil then
+					screen.Enabled = saved[screen].Enabled
+				end
+			else
+				pcall(remember, screen, "Enabled", false)
+			end
+		end
+	end
+end
+
+function Performance:SetLowGraphics(enabled)
+	self.LowGraphics = enabled
+	if enabled then
+		pcall(applyLighting)
+		setDamageNumbers(false)
+
+		task.spawn(function()
+			local descendants = Services.Workspace:GetDescendants()
+			for index, object in ipairs(descendants) do
+				if not self.LowGraphics then
+					return
+				end
+				lowerObject(object)
+				if index % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+
+		if not addedConnection then
+			addedConnection = self.App:Connect(Services.Workspace.DescendantAdded, function(object)
+				if self.LowGraphics then
+					task.defer(lowerObject, object)
+				end
+			end)
+		end
+	else
+		if addedConnection then
+			addedConnection:Disconnect()
+			addedConnection = nil
+		end
+		for object, properties in pairs(saved) do
+			for property, value in pairs(properties) do
+				pcall(function()
+					object[property] = value
+				end)
+			end
+		end
+		table.clear(saved)
+		if lightingSaved then
+			pcall(function()
+				Services.Lighting.GlobalShadows = lightingSaved.GlobalShadows
+				Services.Lighting.FogEnd = lightingSaved.FogEnd
+			end)
+			lightingSaved = nil
+		end
+		pcall(function()
+			settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+		end)
+	end
+end
+
+function Performance:SetDisable3D(enabled)
+	self.Disable3D = enabled
+	pcall(function()
+		Services.RunService:Set3dRenderingEnabled(not enabled)
+	end)
+end
+
+function Performance:Init(app)
+	self.App = app
+end
+
+function Performance:Stop()
+	if self.LowGraphics then
+		self:SetLowGraphics(false)
+	end
+	if self.Disable3D then
+		self:SetDisable3D(false)
+	end
+end
+
+return Performance
 end
 
 modules["src/features/raidjoin/Config"] = function(...)
@@ -4219,6 +4411,23 @@ function SettingsTab:Build(win, app, Fluent)
 		InterfaceManager.Settings.Theme = "Slow"
 		InterfaceManager.Settings.Transparency = false
 		InterfaceManager:BuildInterfaceSection(tab)
+	end
+
+	local performance = app:Get("performance")
+	if performance then
+		local perf = tab:AddSection("Performance")
+		perf:AddToggle("Perf_LowGraphics", { Title = "Low Graphics", Default = false })
+			:OnChanged(function(v)
+				if v ~= performance.LowGraphics then
+					performance:SetLowGraphics(v)
+				end
+			end)
+		perf:AddToggle("Perf_Disable3D", { Title = "Disable 3D Rendering", Default = false })
+			:OnChanged(function(v)
+				if v ~= performance.Disable3D then
+					performance:SetDisable3D(v)
+				end
+			end)
 	end
 
 	local rejoin = app:Get("rejoin")

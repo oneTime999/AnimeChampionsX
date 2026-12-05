@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.11.0",
+		Date = "Dec 4, 2026",
+		Changes = {
+			"Performance section in Settings: Low Graphics and Disable 3D Rendering",
+		},
+	},
+	{
 		Version = "2.10.4",
 		Date = "Dec 4, 2026",
 		Changes = {
