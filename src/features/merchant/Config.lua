@@ -1,5 +1,5 @@
 return {
-	Enabled = false,
+	Enabled = { RaidMerchant = false, TowerMerchant = false, GoldMerchant = false },
 	Selected = {
 		RaidMerchant = {},
 		TowerMerchant = {},
@@ -51,9 +51,9 @@ return {
 		},
 	},
 
-	Interval = 20,
+	Interval = 1,
 	MaxQuantity = 99,
-	ResultTimeout = 3,
+	ResultTimeout = 2,
 	FailBackoff = 3600,
 	FirstMonday = 20752,
 }

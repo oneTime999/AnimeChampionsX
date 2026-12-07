@@ -1,10 +1,9 @@
 local Import = ...
 local Remotes = Import("src/core/Remotes")
-local Places = Import("src/core/Places")
 local PlayerData = Import("src/game/PlayerData")
 local Log = Import("src/core/Log")
 
--- Free rewards. Claims only run in the lobby place, so their popups never mix with raid rewards:
+-- Free rewards:
 --   ClaimQuest(questId), ClaimAllSeasonPass(), ClaimAllMilestones(), ClaimAllDiscoveries(), ClaimDailyBonus()
 -- A claim is only sent when the player data changed since the last attempt.
 local Rewards = {
@@ -145,13 +144,15 @@ function Rewards:_loop()
 	while self:IsRunning() do
 		local data = PlayerData.Get()
 		if data then
-			if game.PlaceId == Places.Lobby then
-				pcall(self._claimAll, self, data)
-			end
-			if cfg.AutoDamageBooster and PlayerData.Item("damage_booster") > 0 and os.clock() - lastBooster >= 5 then
-				lastBooster = os.clock()
-				Log.Add("Using a damage booster")
-				Remotes.Invoke("UseBooster", "damage_booster")
+			pcall(self._claimAll, self, data)
+			if os.clock() - lastBooster >= 5 then
+				for _, id in ipairs(cfg.Boosters) do
+					if cfg.AutoBoosters[id] and PlayerData.Item(id) > 0 then
+						lastBooster = os.clock()
+						Log.Add("Using %s", id)
+						Remotes.Invoke("UseBooster", id)
+					end
+				end
 			end
 		end
 		task.wait(cfg.Interval)

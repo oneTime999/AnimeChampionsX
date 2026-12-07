@@ -23,8 +23,13 @@ end
 function Summon:Pull(bannerId, amount)
 	local cfg = self.Config
 	local booster = nil
-	if cfg.UseLuckBooster and PlayerData.Item(cfg.LuckBoosterId) > 0 then
-		booster = cfg.LuckBoosterId
+	if cfg.UseLuckBooster then
+		for _, id in ipairs(cfg.LuckBoosters) do
+			if cfg.SelectedBoosters[id] and PlayerData.Item(id) > 0 then
+				booster = id
+				break
+			end
+		end
 	end
 	return Remotes.Invoke("PullFromBanner", bannerId, amount, booster)
 end

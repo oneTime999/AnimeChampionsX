@@ -103,6 +103,17 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.18.0",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Summon: choose which Luck Boosters to use (best first) with a toggle for Auto Summon",
+			"Merchants: one Auto Buy toggle per merchant, much faster buying, works outside the lobby",
+			"Rewards: auto claims work everywhere, Auto Use for damage, gold and XP boosters",
+			"Faster Trait and Stat Reroll",
+			"Removed Add card ID from the Cards tab",
+		},
+	},
+	{
 		Version = "2.17.1",
 		Date = "Dec 7, 2026",
 		Changes = {
@@ -389,7 +400,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.17.1",
+	Version = "2.18.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -559,7 +570,6 @@ local FILE = FOLDER .. "/settings.json"
 local SUPPORTED = { Toggle = true, Slider = true, Dropdown = true, Input = true, PriorityList = true }
 local IGNORED = {
 	MenuKeybind = true,
-	Raids_CardAdd = true,
 	Reroll_StatAuto = true,
 	Reroll_TraitAuto = true,
 }
@@ -857,7 +867,7 @@ end
 
 modules["src/features/merchant/Config"] = function(...)
 return {
-	Enabled = false,
+	Enabled = { RaidMerchant = false, TowerMerchant = false, GoldMerchant = false },
 	Selected = {
 		RaidMerchant = {},
 		TowerMerchant = {},
@@ -909,9 +919,9 @@ return {
 		},
 	},
 
-	Interval = 20,
+	Interval = 1,
 	MaxQuantity = 99,
-	ResultTimeout = 3,
+	ResultTimeout = 2,
 	FailBackoff = 3600,
 	FirstMonday = 20752,
 }
@@ -1006,9 +1016,9 @@ function Merchant:_purchase(merchantId, currency, index, quantity)
 			if PlayerData.Item(currency) < before then
 				return true
 			end
-			task.wait(0.1)
+			task.wait()
 		end
-		if attempt == 1 and os.clock() - warpedAt > 60 then
+		if attempt == 1 and game.PlaceId == Places.Lobby and os.clock() - warpedAt > 60 then
 			warpedAt = os.clock()
 			Remotes.Invoke("HubWarp_Request", "Market")
 			task.wait(2)
@@ -1052,7 +1062,7 @@ function Merchant:_buyFrom(data, entry)
 	local amount = math.clamp(math.floor(tonumber(cfg.Amount[entry.Id]) or cfg.MaxQuantity), 1, cfg.MaxQuantity)
 
 	for _, offer in ipairs(wanted) do
-		if not self:IsRunning() or not cfg.Enabled then
+		if not self:IsRunning() or not cfg.Enabled[entry.Id] then
 			return
 		end
 		local quantity = math.min(amount, math.floor(budget / offer.Price), offer.Left)
@@ -1060,17 +1070,16 @@ function Merchant:_buyFrom(data, entry)
 			if self:_purchase(entry.Id, currency, offer.Index, quantity) then
 				budget -= quantity * offer.Price
 			end
-			task.wait(0.5)
 		end
 	end
 end
 
 function Merchant:_loop()
 	while self:IsRunning() do
-		if self.Config.Enabled and game.PlaceId == Places.Lobby then
-			local data = PlayerData.Get()
-			if data then
-				for _, entry in ipairs(self.Config.Merchants) do
+		local data = PlayerData.Get()
+		if data then
+			for _, entry in ipairs(self.Config.Merchants) do
+				if self.Config.Enabled[entry.Id] then
 					pcall(self._buyFrom, self, data, entry)
 				end
 			end
@@ -2336,7 +2345,7 @@ return {
 	TraitTargets = {},
 	TraitKeepRarity = "Secret",
 
-	Delay = 0.3,
+	Delay = 0,
 	ResultTimeout = 4,
 	MaxFailures = 3,
 }
@@ -2573,7 +2582,7 @@ function Reroll:_waitResult(token, read, before)
 		if read() ~= before then
 			return true
 		end
-		task.wait(0.1)
+		task.wait()
 	end
 	return false
 end
@@ -2651,7 +2660,9 @@ function Reroll:_runStat(token)
 				return "The game did not accept the reroll (go to the reroll machines and try again)"
 			end
 		end
-		task.wait(cfg.Delay)
+		if cfg.Delay > 0 then
+			task.wait(cfg.Delay)
+		end
 	end
 	return "Stopped"
 end
@@ -2704,7 +2715,9 @@ function Reroll:_runTrait(token)
 				return "The game did not accept the reroll (check the slot is unlocked)"
 			end
 		end
-		task.wait(cfg.Delay)
+		if cfg.Delay > 0 then
+			task.wait(cfg.Delay)
+		end
 	end
 	return "Stopped"
 end
@@ -2757,7 +2770,8 @@ return {
 	AutoMilestones = true,
 	AutoDiscoveries = true,
 	AutoDailyBonus = true,
-	AutoDamageBooster = false,
+	Boosters = { "damage_booster", "gold_booster", "xp_booster" },
+	AutoBoosters = {},
 
 	Interval = 10,
 	QuestRetryDelay = 300,
@@ -2775,11 +2789,10 @@ end
 modules["src/features/rewards/init"] = function(...)
 local Import = ...
 local Remotes = Import("src/core/Remotes")
-local Places = Import("src/core/Places")
 local PlayerData = Import("src/game/PlayerData")
 local Log = Import("src/core/Log")
 
--- Free rewards. Claims only run in the lobby place, so their popups never mix with raid rewards:
+-- Free rewards:
 --   ClaimQuest(questId), ClaimAllSeasonPass(), ClaimAllMilestones(), ClaimAllDiscoveries(), ClaimDailyBonus()
 -- A claim is only sent when the player data changed since the last attempt.
 local Rewards = {
@@ -2920,13 +2933,15 @@ function Rewards:_loop()
 	while self:IsRunning() do
 		local data = PlayerData.Get()
 		if data then
-			if game.PlaceId == Places.Lobby then
-				pcall(self._claimAll, self, data)
-			end
-			if cfg.AutoDamageBooster and PlayerData.Item("damage_booster") > 0 and os.clock() - lastBooster >= 5 then
-				lastBooster = os.clock()
-				Log.Add("Using a damage booster")
-				Remotes.Invoke("UseBooster", "damage_booster")
+			pcall(self._claimAll, self, data)
+			if os.clock() - lastBooster >= 5 then
+				for _, id in ipairs(cfg.Boosters) do
+					if cfg.AutoBoosters[id] and PlayerData.Item(id) > 0 then
+						lastBooster = os.clock()
+						Log.Add("Using %s", id)
+						Remotes.Invoke("UseBooster", id)
+					end
+				end
 			end
 		end
 		task.wait(cfg.Interval)
@@ -2956,7 +2971,9 @@ modules["src/features/summon/Config"] = function(...)
 return {
 	AutoSummon = false,
 	UseLuckBooster = false,
-	LuckBoosterId = "luck_booster",
+	-- best first; the first selected one the player owns is used
+	LuckBoosters = { "super_luck_booster", "luck_booster" },
+	SelectedBoosters = { luck_booster = true },
 	Banner = "alien",
 	Amount = 10,
 	MinAmount = 1,
@@ -2999,8 +3016,13 @@ end
 function Summon:Pull(bannerId, amount)
 	local cfg = self.Config
 	local booster = nil
-	if cfg.UseLuckBooster and PlayerData.Item(cfg.LuckBoosterId) > 0 then
-		booster = cfg.LuckBoosterId
+	if cfg.UseLuckBooster then
+		for _, id in ipairs(cfg.LuckBoosters) do
+			if cfg.SelectedBoosters[id] and PlayerData.Item(id) > 0 then
+				booster = id
+				break
+			end
+		end
 	end
 	return Remotes.Invoke("PullFromBanner", bannerId, amount, booster)
 end
@@ -5293,24 +5315,6 @@ function CardsTab:Build(win, app, Fluent)
 		cfg.CardPriority = withDefaults(list)
 	end)
 
-	cards:AddInput("Raids_CardAdd", {
-		Title = "Add card ID",
-		Placeholder = "card_id",
-		Default = "",
-		Finished = true,
-	}):OnChanged(function(text)
-		local id = string.match(text or "", "^%s*(.-)%s*$")
-		if id == "" then
-			return
-		end
-		pcall(function()
-			app.Import("src/features/raids/CardScreen").Register(id)
-		end)
-		local list = table.clone(order.Value)
-		table.insert(list, id)
-		order:SetValue(withDefaults(list))
-	end)
-
 	cards:AddButton({
 		Title = "Reset order",
 		Callback = function()
@@ -5512,6 +5516,11 @@ function MerchantsTab:Build(win, app)
 			cfg.Selected[entry.Id] = set
 		end)
 
+		section:AddToggle("Buy_Auto_" .. entry.Id, { Title = "Auto Buy", Default = cfg.Enabled[entry.Id] })
+			:OnChanged(function(value)
+				cfg.Enabled[entry.Id] = value
+			end)
+
 		section:AddSlider("Buy_Amount_" .. entry.Id, {
 			Title = "Amount of each item",
 			Default = cfg.Amount[entry.Id] or cfg.MaxQuantity,
@@ -5524,11 +5533,6 @@ function MerchantsTab:Build(win, app)
 		})
 	end
 
-	tab:AddSection("Auto Buy (in the lobby)")
-		:AddToggle("Buy_Enabled", { Title = "Auto Buy", Default = cfg.Enabled })
-		:OnChanged(function(value)
-			cfg.Enabled = value
-		end)
 end
 
 return MerchantsTab
@@ -5620,7 +5624,7 @@ function RewardsTab:Build(win, app)
 
 	local tab = win:AddTab({ Title = "Rewards", Icon = "gift" })
 
-	local claims = tab:AddSection("Auto Claim (in the lobby)")
+	local claims = tab:AddSection("Auto Claim")
 	local toggles = {
 		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Quests" },
 		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Champion Pass" },
@@ -5635,10 +5639,22 @@ function RewardsTab:Build(win, app)
 			end)
 	end
 
+	local names, ids = {}, {}
+	for _, id in ipairs(cfg.Boosters) do
+		local name = string.gsub(string.gsub(id, "_", " "), "(%a)(%w*)", function(a, b) return string.upper(a) .. b end)
+		table.insert(names, name)
+		ids[name] = id
+	end
 	tab:AddSection("Boosters")
-		:AddToggle("Rewards_DamageBooster", { Title = "Auto Use Damage Booster", Default = cfg.AutoDamageBooster })
+		:AddDropdown("Rewards_Boosters", { Title = "Auto Use Boosters", Values = names, Multi = true, Default = {} })
 		:OnChanged(function(value)
-			cfg.AutoDamageBooster = value
+			local set = {}
+			for name, on in pairs(value) do
+				if on and ids[name] then
+					set[ids[name]] = true
+				end
+			end
+			cfg.AutoBoosters = set
 		end)
 end
 
@@ -5818,8 +5834,29 @@ function SummonTab:Build(win, app, Fluent)
 		end,
 	})
 
+	local boosterNames, boosterIds = {}, {}
+	for _, id in ipairs(cfg.LuckBoosters) do
+		local name = string.gsub(string.gsub(id, "_", " "), "(%a)(%w*)", function(a, b) return string.upper(a) .. b end)
+		table.insert(boosterNames, name)
+		boosterIds[name] = id
+	end
+	section:AddDropdown("Summon_Boosters", {
+		Title = "Luck Boosters (best first)",
+		Values = boosterNames,
+		Multi = true,
+		Default = { "Luck Booster" },
+	}):OnChanged(function(value)
+		local set = {}
+		for name, on in pairs(value) do
+			if on and boosterIds[name] then
+				set[boosterIds[name]] = true
+			end
+		end
+		cfg.SelectedBoosters = set
+	end)
+
 	section:AddToggle("Summon_LuckBooster", {
-		Title = "Use Luck Booster",
+		Title = "Use Luck Boosters with Auto Summon",
 		Default = cfg.UseLuckBooster,
 	}):OnChanged(function(v)
 		cfg.UseLuckBooster = v

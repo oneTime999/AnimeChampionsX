@@ -9,7 +9,7 @@ function RewardsTab:Build(win, app)
 
 	local tab = win:AddTab({ Title = "Rewards", Icon = "gift" })
 
-	local claims = tab:AddSection("Auto Claim (in the lobby)")
+	local claims = tab:AddSection("Auto Claim")
 	local toggles = {
 		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Quests" },
 		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Champion Pass" },
@@ -24,10 +24,22 @@ function RewardsTab:Build(win, app)
 			end)
 	end
 
+	local names, ids = {}, {}
+	for _, id in ipairs(cfg.Boosters) do
+		local name = string.gsub(string.gsub(id, "_", " "), "(%a)(%w*)", function(a, b) return string.upper(a) .. b end)
+		table.insert(names, name)
+		ids[name] = id
+	end
 	tab:AddSection("Boosters")
-		:AddToggle("Rewards_DamageBooster", { Title = "Auto Use Damage Booster", Default = cfg.AutoDamageBooster })
+		:AddDropdown("Rewards_Boosters", { Title = "Auto Use Boosters", Values = names, Multi = true, Default = {} })
 		:OnChanged(function(value)
-			cfg.AutoDamageBooster = value
+			local set = {}
+			for name, on in pairs(value) do
+				if on and ids[name] then
+					set[ids[name]] = true
+				end
+			end
+			cfg.AutoBoosters = set
 		end)
 end
 

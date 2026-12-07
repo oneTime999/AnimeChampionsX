@@ -86,9 +86,9 @@ function Merchant:_purchase(merchantId, currency, index, quantity)
 			if PlayerData.Item(currency) < before then
 				return true
 			end
-			task.wait(0.1)
+			task.wait()
 		end
-		if attempt == 1 and os.clock() - warpedAt > 60 then
+		if attempt == 1 and game.PlaceId == Places.Lobby and os.clock() - warpedAt > 60 then
 			warpedAt = os.clock()
 			Remotes.Invoke("HubWarp_Request", "Market")
 			task.wait(2)
@@ -132,7 +132,7 @@ function Merchant:_buyFrom(data, entry)
 	local amount = math.clamp(math.floor(tonumber(cfg.Amount[entry.Id]) or cfg.MaxQuantity), 1, cfg.MaxQuantity)
 
 	for _, offer in ipairs(wanted) do
-		if not self:IsRunning() or not cfg.Enabled then
+		if not self:IsRunning() or not cfg.Enabled[entry.Id] then
 			return
 		end
 		local quantity = math.min(amount, math.floor(budget / offer.Price), offer.Left)
@@ -140,17 +140,16 @@ function Merchant:_buyFrom(data, entry)
 			if self:_purchase(entry.Id, currency, offer.Index, quantity) then
 				budget -= quantity * offer.Price
 			end
-			task.wait(0.5)
 		end
 	end
 end
 
 function Merchant:_loop()
 	while self:IsRunning() do
-		if self.Config.Enabled and game.PlaceId == Places.Lobby then
-			local data = PlayerData.Get()
-			if data then
-				for _, entry in ipairs(self.Config.Merchants) do
+		local data = PlayerData.Get()
+		if data then
+			for _, entry in ipairs(self.Config.Merchants) do
+				if self.Config.Enabled[entry.Id] then
 					pcall(self._buyFrom, self, data, entry)
 				end
 			end

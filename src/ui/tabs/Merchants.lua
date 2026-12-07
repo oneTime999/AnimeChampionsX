@@ -34,6 +34,11 @@ function MerchantsTab:Build(win, app)
 			cfg.Selected[entry.Id] = set
 		end)
 
+		section:AddToggle("Buy_Auto_" .. entry.Id, { Title = "Auto Buy", Default = cfg.Enabled[entry.Id] })
+			:OnChanged(function(value)
+				cfg.Enabled[entry.Id] = value
+			end)
+
 		section:AddSlider("Buy_Amount_" .. entry.Id, {
 			Title = "Amount of each item",
 			Default = cfg.Amount[entry.Id] or cfg.MaxQuantity,
@@ -46,11 +51,6 @@ function MerchantsTab:Build(win, app)
 		})
 	end
 
-	tab:AddSection("Auto Buy (in the lobby)")
-		:AddToggle("Buy_Enabled", { Title = "Auto Buy", Default = cfg.Enabled })
-		:OnChanged(function(value)
-			cfg.Enabled = value
-		end)
 end
 
 return MerchantsTab

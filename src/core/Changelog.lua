@@ -1,6 +1,17 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.18.0",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Summon: choose which Luck Boosters to use (best first) with a toggle for Auto Summon",
+			"Merchants: one Auto Buy toggle per merchant, much faster buying, works outside the lobby",
+			"Rewards: auto claims work everywhere, Auto Use for damage, gold and XP boosters",
+			"Faster Trait and Stat Reroll",
+			"Removed Add card ID from the Cards tab",
+		},
+	},
+	{
 		Version = "2.17.1",
 		Date = "Dec 7, 2026",
 		Changes = {

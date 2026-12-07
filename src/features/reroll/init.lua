@@ -228,7 +228,7 @@ function Reroll:_waitResult(token, read, before)
 		if read() ~= before then
 			return true
 		end
-		task.wait(0.1)
+		task.wait()
 	end
 	return false
 end
@@ -306,7 +306,9 @@ function Reroll:_runStat(token)
 				return "The game did not accept the reroll (go to the reroll machines and try again)"
 			end
 		end
-		task.wait(cfg.Delay)
+		if cfg.Delay > 0 then
+			task.wait(cfg.Delay)
+		end
 	end
 	return "Stopped"
 end
@@ -359,7 +361,9 @@ function Reroll:_runTrait(token)
 				return "The game did not accept the reroll (check the slot is unlocked)"
 			end
 		end
-		task.wait(cfg.Delay)
+		if cfg.Delay > 0 then
+			task.wait(cfg.Delay)
+		end
 	end
 	return "Stopped"
 end

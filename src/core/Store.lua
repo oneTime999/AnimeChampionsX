@@ -9,7 +9,6 @@ local FILE = FOLDER .. "/settings.json"
 local SUPPORTED = { Toggle = true, Slider = true, Dropdown = true, Input = true, PriorityList = true }
 local IGNORED = {
 	MenuKeybind = true,
-	Raids_CardAdd = true,
 	Reroll_StatAuto = true,
 	Reroll_TraitAuto = true,
 }

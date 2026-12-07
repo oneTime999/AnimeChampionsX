@@ -4,7 +4,8 @@ return {
 	AutoMilestones = true,
 	AutoDiscoveries = true,
 	AutoDailyBonus = true,
-	AutoDamageBooster = false,
+	Boosters = { "damage_booster", "gold_booster", "xp_booster" },
+	AutoBoosters = {},
 
 	Interval = 10,
 	QuestRetryDelay = 300,

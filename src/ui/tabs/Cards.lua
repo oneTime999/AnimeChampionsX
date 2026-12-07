@@ -48,24 +48,6 @@ function CardsTab:Build(win, app, Fluent)
 		cfg.CardPriority = withDefaults(list)
 	end)
 
-	cards:AddInput("Raids_CardAdd", {
-		Title = "Add card ID",
-		Placeholder = "card_id",
-		Default = "",
-		Finished = true,
-	}):OnChanged(function(text)
-		local id = string.match(text or "", "^%s*(.-)%s*$")
-		if id == "" then
-			return
-		end
-		pcall(function()
-			app.Import("src/features/raids/CardScreen").Register(id)
-		end)
-		local list = table.clone(order.Value)
-		table.insert(list, id)
-		order:SetValue(withDefaults(list))
-	end)
-
 	cards:AddButton({
 		Title = "Reset order",
 		Callback = function()

@@ -9,7 +9,7 @@ return {
 	TraitTargets = {},
 	TraitKeepRarity = "Secret",
 
-	Delay = 0.3,
+	Delay = 0,
 	ResultTimeout = 4,
 	MaxFailures = 3,
 }
