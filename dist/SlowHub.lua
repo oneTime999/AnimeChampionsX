@@ -24,6 +24,7 @@ App:Register("summon", Import("src/features/summon/init"))
 App:Register("reroll", Import("src/features/reroll/init"))
 App:Register("rewards", Import("src/features/rewards/init"))
 App:Register("merchant", Import("src/features/merchant/init"))
+App:Register("dismantle", Import("src/features/dismantle/init"))
 App:Register("raidjoin", Import("src/features/raidjoin/init"))
 App:Register("raids", Import("src/features/raids/init"))
 App:Register("webhook", Import("src/features/webhook/init"))
@@ -102,6 +103,15 @@ end
 modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
+	{
+		Version = "2.20.0",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"New Dismantle tab: set the game's auto dismantle for each rarity (None, Shinies, All)",
+			"Raids tab: session panel with wins, losses, gold and gems per hour",
+			"Status webhook: raid wins/losses of the session and wins left this hour",
+		},
+	},
 	{
 		Version = "2.19.0",
 		Date = "Dec 7, 2026",
@@ -423,7 +433,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.19.0",
+	Version = "2.20.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -753,6 +763,43 @@ function AntiAfk:Init(app)
 end
 
 return AntiAfk
+end
+
+modules["src/features/dismantle/init"] = function(...)
+local Import = ...
+local Remotes = Import("src/core/Remotes")
+local PlayerData = Import("src/game/PlayerData")
+
+-- The game's own auto dismantle (applied to new summons), set with SetSetting("AutoDismantle<Rarity>", mode)
+local Dismantle = {
+	Name = "Dismantle",
+	Enabled = false,
+	Rarities = { "Rare", "Epic", "Legendary", "Mythic" },
+	Modes = { "None", "Shinies", "All" },
+	Selected = {},
+}
+
+function Dismantle:Init(app)
+	self.App = app
+end
+
+function Dismantle.Current(rarity)
+	local data = PlayerData.Get()
+	local settings = data and data.Settings
+	return type(settings) == "table" and settings["AutoDismantle" .. rarity] or nil
+end
+
+-- Sends only the settings that differ from what the game has
+function Dismantle:Apply()
+	for _, rarity in ipairs(self.Rarities) do
+		local wanted = self.Enabled and (self.Selected[rarity] or "None") or "None"
+		if Dismantle.Current(rarity) ~= wanted then
+			Remotes.Fire("SetSetting", "AutoDismantle" .. rarity, wanted)
+		end
+	end
+end
+
+return Dismantle
 end
 
 modules["src/features/farm/Config"] = function(...)
@@ -3335,7 +3382,21 @@ local function formatUptime(seconds)
 	return string.format("%dm %02ds", minutes, secs)
 end
 
-function Embed.Status(cfg, resources, uptime)
+local function sessionText(e, uptime, session)
+	local lines = { "-# Session", line(e, string.format("**Time in server** %s %s", e.Duration, formatUptime(uptime))) }
+	if session then
+		if session.Wins + session.Losses > 0 then
+			local total = session.Wins + session.Losses
+			table.insert(lines, line(e, string.format("**Raids** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, math.floor(session.Wins / total * 100 + 0.5))))
+		end
+		if session.WinsLeft then
+			table.insert(lines, line(e, "**Wins left** " .. session.WinsLeft))
+		end
+	end
+	return table.concat(lines, "\n")
+end
+
+function Embed.Status(cfg, resources, uptime, session)
 	local e = cfg.Emojis
 	local lines = {}
 	for _, resource in ipairs(resources) do
@@ -3357,7 +3418,7 @@ function Embed.Status(cfg, resources, uptime)
 				text("## " .. e.Duration .. " Status Update"),
 				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
 				separator(),
-				text("-# Session\n" .. line(e, string.format("**Time in server** %s %s", e.Duration, formatUptime(uptime)))),
+				text(sessionText(e, uptime, session)),
 				separator(),
 				text("-# Resources\n" .. table.concat(lines, "\n")),
 				separator(),
@@ -3695,7 +3756,11 @@ function Webhook:SendStatus()
 		end
 	end
 	-- real time since the script started in this server (DistributedGameTime slows down with low FPS)
-	return self:Post(Embed.Status(cfg, resources, os.time() - self._startedAt))
+	return self:Post(Embed.Status(cfg, resources, os.time() - self._startedAt, {
+		Wins = self.Session.Wins,
+		Losses = self.Session.Losses,
+		WinsLeft = Webhook.WinsLeft(),
+	}))
 end
 
 local function readLastSent()
@@ -5194,6 +5259,7 @@ local TABS = {
 	"src/ui/tabs/Tower",
 	"src/ui/tabs/StatReroll",
 	"src/ui/tabs/TraitReroll",
+	"src/ui/tabs/Dismantle",
 	"src/ui/tabs/Merchants",
 	"src/ui/tabs/Rewards",
 	"src/ui/tabs/Teleports",
@@ -5356,6 +5422,40 @@ function CardsTab:Build(win, app, Fluent)
 end
 
 return CardsTab
+end
+
+modules["src/ui/tabs/Dismantle"] = function(...)
+local DismantleTab = {}
+
+function DismantleTab:Build(win, app)
+	local dismantle = app:Get("dismantle")
+	if not dismantle then
+		return
+	end
+
+	local tab = win:AddTab({ Title = "Dismantle", Icon = "trash-2" })
+	local section = tab:AddSection("Auto Dismantle (new summons)")
+	for _, rarity in ipairs(dismantle.Rarities) do
+		dismantle.Selected[rarity] = dismantle.Current(rarity) or "None"
+		section:AddDropdown("Dismantle_" .. rarity, {
+			Title = rarity,
+			Values = dismantle.Modes,
+			Default = dismantle.Selected[rarity],
+		}):OnChanged(function(value)
+			dismantle.Selected[rarity] = value or "None"
+			if dismantle.Enabled then
+				task.spawn(dismantle.Apply, dismantle)
+			end
+		end)
+	end
+	section:AddToggle("Dismantle_Auto", { Title = "Auto Dismantle", Default = false })
+		:OnChanged(function(value)
+			dismantle.Enabled = value
+			task.spawn(dismantle.Apply, dismantle)
+		end)
+end
+
+return DismantleTab
 end
 
 modules["src/ui/tabs/Main"] = function(...)
@@ -5622,6 +5722,34 @@ function RaidsTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.AutoRetry = v end)
 
 	local PlayerData = app.Import("src/game/PlayerData")
+	local webhook = app:Get("webhook")
+	local sessionInfo = tab:AddSection("Session"):AddParagraph({ Title = "This session", Content = "-" })
+	local startedAt, startGold, startGems = os.time(), nil, nil
+	local function short(n)
+		local a = math.abs(n)
+		if a >= 1e9 then return string.format("%.2fB", n / 1e9) end
+		if a >= 1e6 then return string.format("%.2fM", n / 1e6) end
+		if a >= 1e3 then return string.format("%.1fK", n / 1e3) end
+		return tostring(math.floor(n))
+	end
+	task.spawn(function()
+		while app.Running do
+			local gold, gems = PlayerData.Item("gold"), PlayerData.Item("gems")
+			if PlayerData.Get() and not startGold then
+				startGold, startGems = gold, gems
+			end
+			local hours = math.max(os.time() - startedAt, 60) / 3600
+			local wins = webhook and webhook.Session.Wins or 0
+			local losses = webhook and webhook.Session.Losses or 0
+			local gainedGold, gainedGems = gold - (startGold or gold), gems - (startGems or gems)
+			pcall(sessionInfo.SetDesc, sessionInfo, string.format(
+				"Raids: %d W · %d L\nGold: +%s (%s/h)\nGems: +%s (%s/h)",
+				wins, losses, short(gainedGold), short(gainedGold / hours), short(gainedGems), short(gainedGems / hours)
+			))
+			task.wait(5)
+		end
+	end)
+
 	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raids this hour", Content = "-" })
 	task.spawn(function()
 		while app.Running do

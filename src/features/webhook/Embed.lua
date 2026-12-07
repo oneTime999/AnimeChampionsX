@@ -177,7 +177,21 @@ local function formatUptime(seconds)
 	return string.format("%dm %02ds", minutes, secs)
 end
 
-function Embed.Status(cfg, resources, uptime)
+local function sessionText(e, uptime, session)
+	local lines = { "-# Session", line(e, string.format("**Time in server** %s %s", e.Duration, formatUptime(uptime))) }
+	if session then
+		if session.Wins + session.Losses > 0 then
+			local total = session.Wins + session.Losses
+			table.insert(lines, line(e, string.format("**Raids** %s %d W · %s %d L (%d%% WR)", e.Wins, session.Wins, e.Losses, session.Losses, math.floor(session.Wins / total * 100 + 0.5))))
+		end
+		if session.WinsLeft then
+			table.insert(lines, line(e, "**Wins left** " .. session.WinsLeft))
+		end
+	end
+	return table.concat(lines, "\n")
+end
+
+function Embed.Status(cfg, resources, uptime, session)
 	local e = cfg.Emojis
 	local lines = {}
 	for _, resource in ipairs(resources) do
@@ -199,7 +213,7 @@ function Embed.Status(cfg, resources, uptime)
 				text("## " .. e.Duration .. " Status Update"),
 				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
 				separator(),
-				text("-# Session\n" .. line(e, string.format("**Time in server** %s %s", e.Duration, formatUptime(uptime)))),
+				text(sessionText(e, uptime, session)),
 				separator(),
 				text("-# Resources\n" .. table.concat(lines, "\n")),
 				separator(),

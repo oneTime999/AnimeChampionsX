@@ -1,6 +1,6 @@
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.19.0",
+	Version = "2.20.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },

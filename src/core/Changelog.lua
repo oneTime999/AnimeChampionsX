@@ -1,6 +1,15 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.20.0",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"New Dismantle tab: set the game's auto dismantle for each rarity (None, Shinies, All)",
+			"Raids tab: session panel with wins, losses, gold and gems per hour",
+			"Status webhook: raid wins/losses of the session and wins left this hour",
+		},
+	},
+	{
 		Version = "2.19.0",
 		Date = "Dec 7, 2026",
 		Changes = {

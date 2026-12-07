@@ -49,6 +49,34 @@ function RaidsTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.AutoRetry = v end)
 
 	local PlayerData = app.Import("src/game/PlayerData")
+	local webhook = app:Get("webhook")
+	local sessionInfo = tab:AddSection("Session"):AddParagraph({ Title = "This session", Content = "-" })
+	local startedAt, startGold, startGems = os.time(), nil, nil
+	local function short(n)
+		local a = math.abs(n)
+		if a >= 1e9 then return string.format("%.2fB", n / 1e9) end
+		if a >= 1e6 then return string.format("%.2fM", n / 1e6) end
+		if a >= 1e3 then return string.format("%.1fK", n / 1e3) end
+		return tostring(math.floor(n))
+	end
+	task.spawn(function()
+		while app.Running do
+			local gold, gems = PlayerData.Item("gold"), PlayerData.Item("gems")
+			if PlayerData.Get() and not startGold then
+				startGold, startGems = gold, gems
+			end
+			local hours = math.max(os.time() - startedAt, 60) / 3600
+			local wins = webhook and webhook.Session.Wins or 0
+			local losses = webhook and webhook.Session.Losses or 0
+			local gainedGold, gainedGems = gold - (startGold or gold), gems - (startGems or gems)
+			pcall(sessionInfo.SetDesc, sessionInfo, string.format(
+				"Raids: %d W · %d L\nGold: +%s (%s/h)\nGems: +%s (%s/h)",
+				wins, losses, short(gainedGold), short(gainedGold / hours), short(gainedGems), short(gainedGems / hours)
+			))
+			task.wait(5)
+		end
+	end)
+
 	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raids this hour", Content = "-" })
 	task.spawn(function()
 		while app.Running do

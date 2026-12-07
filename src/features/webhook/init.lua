@@ -130,7 +130,11 @@ function Webhook:SendStatus()
 		end
 	end
 	-- real time since the script started in this server (DistributedGameTime slows down with low FPS)
-	return self:Post(Embed.Status(cfg, resources, os.time() - self._startedAt))
+	return self:Post(Embed.Status(cfg, resources, os.time() - self._startedAt, {
+		Wins = self.Session.Wins,
+		Losses = self.Session.Losses,
+		WinsLeft = Webhook.WinsLeft(),
+	}))
 end
 
 local function readLastSent()
