@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.19.0",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Teleports: Raids, Tower, Leaderboards, every upgrade machine, world Camp and Boss",
+		},
+	},
+	{
 		Version = "2.18.2",
 		Date = "Dec 7, 2026",
 		Changes = {

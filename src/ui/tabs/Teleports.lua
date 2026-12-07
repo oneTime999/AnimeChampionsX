@@ -7,9 +7,10 @@ function TeleportsTab:Build(win, app)
 	end
 
 	local tab = win:AddTab({ Title = "Teleports", Icon = "map-pin" })
-	local lobby = tab:AddSection("Lobby")
+	local sections = {}
 	for _, warp in ipairs(rewards.Config.Warps) do
-		lobby:AddButton({
+		sections[warp.Section] = sections[warp.Section] or tab:AddSection(warp.Section)
+		sections[warp.Section]:AddButton({
 			Title = warp.Label,
 			Callback = function()
 				rewards:Warp(warp.Id)

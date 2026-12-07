@@ -103,6 +103,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.19.0",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Teleports: Raids, Tower, Leaderboards, every upgrade machine, world Camp and Boss",
+		},
+	},
+	{
 		Version = "2.18.2",
 		Date = "Dec 7, 2026",
 		Changes = {
@@ -416,7 +423,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.18.2",
+	Version = "2.19.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -2795,10 +2802,18 @@ return {
 	ClaimRetryDelay = 60,
 
 	Warps = {
-		{ Id = "Summon", Label = "Summon" },
-		{ Id = "Upgrades", Label = "Upgrades (Reroll)" },
-		{ Id = "Market", Label = "Market (Merchants)" },
-		{ Id = "WorldBoss", Label = "World Boss" },
+		{ Section = "Lobby", Id = "Summon", Label = "Summon" },
+		{ Section = "Lobby", Id = "Raids", Label = "Raids" },
+		{ Section = "Lobby", Id = "Tower", Label = "Tower" },
+		{ Section = "Lobby", Id = "Market", Label = "Market (Merchants)" },
+		{ Section = "Lobby", Id = "Leaderboards", Label = "Leaderboards" },
+		{ Section = "Machines", Id = "npc:trait_reroll", Label = "Trait Machine" },
+		{ Section = "Machines", Id = "npc:stats_reroll", Label = "Stat Machine" },
+		{ Section = "Machines", Id = "npc:evolution", Label = "Evolution Machine" },
+		{ Section = "Machines", Id = "npc:ascension", Label = "Ascension Machine" },
+		{ Section = "Machines", Id = "npc:shiny_transfer", Label = "Shiny Machine" },
+		{ Section = "World", Id = "WorldSpawn", Label = "Camp" },
+		{ Section = "World", Id = "WorldBoss", Label = "World Boss" },
 	},
 }
 end
@@ -5906,9 +5921,10 @@ function TeleportsTab:Build(win, app)
 	end
 
 	local tab = win:AddTab({ Title = "Teleports", Icon = "map-pin" })
-	local lobby = tab:AddSection("Lobby")
+	local sections = {}
 	for _, warp in ipairs(rewards.Config.Warps) do
-		lobby:AddButton({
+		sections[warp.Section] = sections[warp.Section] or tab:AddSection(warp.Section)
+		sections[warp.Section]:AddButton({
 			Title = warp.Label,
 			Callback = function()
 				rewards:Warp(warp.Id)
