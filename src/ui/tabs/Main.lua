@@ -10,42 +10,14 @@ function MainTab:Build(win, app, Fluent)
 
 	local tab = win:AddTab({ Title = "Main", Icon = "home" })
 
-	local modes = tab:AddSection("Auto Farm")
+	local modes = tab:AddSection("Nearest")
 	local nearestToggle, selectedToggle
 
 	nearestToggle = modes:AddToggle("Main_FarmNearest", {
 		Title = "Auto Farm Nearest",
 		Default = false,
 	})
-	selectedToggle = modes:AddToggle("Main_FarmSelected", {
-		Title = "Auto Farm Selected",
-		Default = false,
-	})
-
-	local function refreshMode()
-		if nearestToggle.Value then
-			farm:SetMode("nearest")
-		elseif selectedToggle.Value then
-			farm:SetMode("selected")
-		else
-			farm:SetMode(nil)
-		end
-	end
-
-	nearestToggle:OnChanged(function(v)
-		if v and selectedToggle.Value then
-			selectedToggle:SetValue(false)
-		end
-		refreshMode()
-	end)
-	selectedToggle:OnChanged(function(v)
-		if v and nearestToggle.Value then
-			nearestToggle:SetValue(false)
-		end
-		refreshMode()
-	end)
-
-	local enemies = tab:AddSection("Enemies")
+	local enemies = tab:AddSection("Selected Enemies")
 	local syncing = false
 	local nearby = {}
 
@@ -136,6 +108,34 @@ function MainTab:Build(win, app, Fluent)
 			enemyDropdown:SetValue({})
 		end,
 	})
+
+	selectedToggle = enemies:AddToggle("Main_FarmSelected", {
+		Title = "Auto Farm Selected",
+		Default = false,
+	})
+
+	local function refreshMode()
+		if nearestToggle.Value then
+			farm:SetMode("nearest")
+		elseif selectedToggle.Value then
+			farm:SetMode("selected")
+		else
+			farm:SetMode(nil)
+		end
+	end
+
+	nearestToggle:OnChanged(function(v)
+		if v and selectedToggle.Value then
+			selectedToggle:SetValue(false)
+		end
+		refreshMode()
+	end)
+	selectedToggle:OnChanged(function(v)
+		if v and nearestToggle.Value then
+			nearestToggle:SetValue(false)
+		end
+		refreshMode()
+	end)
 
 	task.spawn(function()
 		while app.Running do

@@ -11,11 +11,11 @@ function RewardsTab:Build(win, app)
 
 	local claims = tab:AddSection("Auto Claim")
 	local toggles = {
-		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Quests" },
-		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Champion Pass" },
-		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Milestones" },
-		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Index Discoveries" },
-		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Daily Bonus" },
+		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Auto Claim Quests" },
+		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Auto Claim Champion Pass" },
+		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Auto Claim Milestones" },
+		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Auto Claim Index Discoveries" },
+		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Auto Claim Daily Bonus" },
 	}
 	for _, entry in ipairs(toggles) do
 		claims:AddToggle(entry.Id, { Title = entry.Title, Default = cfg[entry.Key] })

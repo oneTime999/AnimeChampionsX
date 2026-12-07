@@ -103,6 +103,14 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.18.2",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"UI organized: every list is followed by its own toggle, clearer section and option names",
+			"Summon: Luck Boosters in their own section; Trait Reroll has its own icon",
+		},
+	},
+	{
 		Version = "2.18.1",
 		Date = "Dec 7, 2026",
 		Changes = {
@@ -408,7 +416,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.18.1",
+	Version = "2.18.2",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -5348,42 +5356,14 @@ function MainTab:Build(win, app, Fluent)
 
 	local tab = win:AddTab({ Title = "Main", Icon = "home" })
 
-	local modes = tab:AddSection("Auto Farm")
+	local modes = tab:AddSection("Nearest")
 	local nearestToggle, selectedToggle
 
 	nearestToggle = modes:AddToggle("Main_FarmNearest", {
 		Title = "Auto Farm Nearest",
 		Default = false,
 	})
-	selectedToggle = modes:AddToggle("Main_FarmSelected", {
-		Title = "Auto Farm Selected",
-		Default = false,
-	})
-
-	local function refreshMode()
-		if nearestToggle.Value then
-			farm:SetMode("nearest")
-		elseif selectedToggle.Value then
-			farm:SetMode("selected")
-		else
-			farm:SetMode(nil)
-		end
-	end
-
-	nearestToggle:OnChanged(function(v)
-		if v and selectedToggle.Value then
-			selectedToggle:SetValue(false)
-		end
-		refreshMode()
-	end)
-	selectedToggle:OnChanged(function(v)
-		if v and nearestToggle.Value then
-			nearestToggle:SetValue(false)
-		end
-		refreshMode()
-	end)
-
-	local enemies = tab:AddSection("Enemies")
+	local enemies = tab:AddSection("Selected Enemies")
 	local syncing = false
 	local nearby = {}
 
@@ -5474,6 +5454,34 @@ function MainTab:Build(win, app, Fluent)
 			enemyDropdown:SetValue({})
 		end,
 	})
+
+	selectedToggle = enemies:AddToggle("Main_FarmSelected", {
+		Title = "Auto Farm Selected",
+		Default = false,
+	})
+
+	local function refreshMode()
+		if nearestToggle.Value then
+			farm:SetMode("nearest")
+		elseif selectedToggle.Value then
+			farm:SetMode("selected")
+		else
+			farm:SetMode(nil)
+		end
+	end
+
+	nearestToggle:OnChanged(function(v)
+		if v and selectedToggle.Value then
+			selectedToggle:SetValue(false)
+		end
+		refreshMode()
+	end)
+	selectedToggle:OnChanged(function(v)
+		if v and nearestToggle.Value then
+			nearestToggle:SetValue(false)
+		end
+		refreshMode()
+	end)
 
 	task.spawn(function()
 		while app.Running do
@@ -5635,11 +5643,11 @@ function RewardsTab:Build(win, app)
 
 	local claims = tab:AddSection("Auto Claim")
 	local toggles = {
-		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Quests" },
-		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Champion Pass" },
-		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Milestones" },
-		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Index Discoveries" },
-		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Daily Bonus" },
+		{ Id = "Rewards_Quests", Key = "AutoQuests", Title = "Auto Claim Quests" },
+		{ Id = "Rewards_SeasonPass", Key = "AutoSeasonPass", Title = "Auto Claim Champion Pass" },
+		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Auto Claim Milestones" },
+		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Auto Claim Index Discoveries" },
+		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Auto Claim Daily Bonus" },
 	}
 	for _, entry in ipairs(toggles) do
 		claims:AddToggle(entry.Id, { Title = entry.Title, Default = cfg[entry.Key] })
@@ -5847,14 +5855,22 @@ function SummonTab:Build(win, app, Fluent)
 		end,
 	})
 
+	section:AddToggle("Summon_Auto", {
+		Title = "Auto Summon",
+		Default = cfg.AutoSummon,
+	}):OnChanged(function(v)
+		cfg.AutoSummon = v
+	end)
+
+	local luck = tab:AddSection("Luck Boosters")
 	local boosterNames, boosterIds = {}, {}
 	for _, id in ipairs(cfg.LuckBoosters) do
 		local name = string.gsub(string.gsub(id, "_", " "), "(%a)(%w*)", function(a, b) return string.upper(a) .. b end)
 		table.insert(boosterNames, name)
 		boosterIds[name] = id
 	end
-	section:AddDropdown("Summon_Boosters", {
-		Title = "Luck Boosters (best first)",
+	luck:AddDropdown("Summon_Boosters", {
+		Title = "Boosters (best first)",
 		Values = boosterNames,
 		Multi = true,
 		Default = { "Luck Booster" },
@@ -5868,19 +5884,13 @@ function SummonTab:Build(win, app, Fluent)
 		cfg.SelectedBoosters = set
 	end)
 
-	section:AddToggle("Summon_LuckBooster", {
+	luck:AddToggle("Summon_LuckBooster", {
 		Title = "Use Luck Boosters with Auto Summon",
 		Default = cfg.UseLuckBooster,
 	}):OnChanged(function(v)
 		cfg.UseLuckBooster = v
 	end)
 
-	section:AddToggle("Summon_Auto", {
-		Title = "Auto Summon",
-		Default = cfg.AutoSummon,
-	}):OnChanged(function(v)
-		cfg.AutoSummon = v
-	end)
 end
 
 return SummonTab
@@ -5964,7 +5974,7 @@ function TraitRerollTab:Build(win, app, Fluent)
 	local PlayerData = app.Import("src/game/PlayerData")
 	local Picker = app.Import("src/ui/ChampionPicker")
 
-	local tab = win:AddTab({ Title = "Trait Reroll", Icon = "dices" })
+	local tab = win:AddTab({ Title = "Trait Reroll", Icon = "shuffle" })
 
 	local setup = tab:AddSection("Champion")
 	local champion = Picker.Add(setup, "Reroll_TraitChampion", reroll, function(value)

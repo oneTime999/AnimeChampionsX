@@ -9,7 +9,7 @@ function TraitRerollTab:Build(win, app, Fluent)
 	local PlayerData = app.Import("src/game/PlayerData")
 	local Picker = app.Import("src/ui/ChampionPicker")
 
-	local tab = win:AddTab({ Title = "Trait Reroll", Icon = "dices" })
+	local tab = win:AddTab({ Title = "Trait Reroll", Icon = "shuffle" })
 
 	local setup = tab:AddSection("Champion")
 	local champion = Picker.Add(setup, "Reroll_TraitChampion", reroll, function(value)

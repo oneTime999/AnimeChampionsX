@@ -36,14 +36,22 @@ function SummonTab:Build(win, app, Fluent)
 		end,
 	})
 
+	section:AddToggle("Summon_Auto", {
+		Title = "Auto Summon",
+		Default = cfg.AutoSummon,
+	}):OnChanged(function(v)
+		cfg.AutoSummon = v
+	end)
+
+	local luck = tab:AddSection("Luck Boosters")
 	local boosterNames, boosterIds = {}, {}
 	for _, id in ipairs(cfg.LuckBoosters) do
 		local name = string.gsub(string.gsub(id, "_", " "), "(%a)(%w*)", function(a, b) return string.upper(a) .. b end)
 		table.insert(boosterNames, name)
 		boosterIds[name] = id
 	end
-	section:AddDropdown("Summon_Boosters", {
-		Title = "Luck Boosters (best first)",
+	luck:AddDropdown("Summon_Boosters", {
+		Title = "Boosters (best first)",
 		Values = boosterNames,
 		Multi = true,
 		Default = { "Luck Booster" },
@@ -57,19 +65,13 @@ function SummonTab:Build(win, app, Fluent)
 		cfg.SelectedBoosters = set
 	end)
 
-	section:AddToggle("Summon_LuckBooster", {
+	luck:AddToggle("Summon_LuckBooster", {
 		Title = "Use Luck Boosters with Auto Summon",
 		Default = cfg.UseLuckBooster,
 	}):OnChanged(function(v)
 		cfg.UseLuckBooster = v
 	end)
 
-	section:AddToggle("Summon_Auto", {
-		Title = "Auto Summon",
-		Default = cfg.AutoSummon,
-	}):OnChanged(function(v)
-		cfg.AutoSummon = v
-	end)
 end
 
 return SummonTab

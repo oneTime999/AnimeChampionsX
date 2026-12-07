@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.18.2",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"UI organized: every list is followed by its own toggle, clearer section and option names",
+			"Summon: Luck Boosters in their own section; Trait Reroll has its own icon",
+		},
+	},
+	{
 		Version = "2.18.1",
 		Date = "Dec 7, 2026",
 		Changes = {
