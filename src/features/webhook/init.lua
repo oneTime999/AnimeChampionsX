@@ -129,7 +129,8 @@ function Webhook:SendStatus()
 			table.insert(resources, { Label = entry.Label, Amount = amount, Gained = amount - self._baseline[entry.Key] })
 		end
 	end
-	return self:Post(Embed.Status(cfg, resources, Services.Workspace.DistributedGameTime))
+	-- real time since the script started in this server (DistributedGameTime slows down with low FPS)
+	return self:Post(Embed.Status(cfg, resources, os.time() - self._startedAt))
 end
 
 local function readLastSent()
@@ -385,6 +386,7 @@ end
 
 function Webhook:Init(app)
 	self.App = app
+	self._startedAt = os.time()
 	task.spawn(self._statusLoop, self)
 	if not self:IsValidPlace() then
 		return

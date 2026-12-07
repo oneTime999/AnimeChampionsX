@@ -103,6 +103,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.17.1",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Status webhook: Time in server now counts real time",
+		},
+	},
+	{
 		Version = "2.17.0",
 		Date = "Dec 5, 2026",
 		Changes = {
@@ -382,7 +389,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.17.0",
+	Version = "2.17.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -3633,7 +3640,8 @@ function Webhook:SendStatus()
 			table.insert(resources, { Label = entry.Label, Amount = amount, Gained = amount - self._baseline[entry.Key] })
 		end
 	end
-	return self:Post(Embed.Status(cfg, resources, Services.Workspace.DistributedGameTime))
+	-- real time since the script started in this server (DistributedGameTime slows down with low FPS)
+	return self:Post(Embed.Status(cfg, resources, os.time() - self._startedAt))
 end
 
 local function readLastSent()
@@ -3889,6 +3897,7 @@ end
 
 function Webhook:Init(app)
 	self.App = app
+	self._startedAt = os.time()
 	task.spawn(self._statusLoop, self)
 	if not self:IsValidPlace() then
 		return

@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.17.1",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Status webhook: Time in server now counts real time",
+		},
+	},
+	{
 		Version = "2.17.0",
 		Date = "Dec 5, 2026",
 		Changes = {
