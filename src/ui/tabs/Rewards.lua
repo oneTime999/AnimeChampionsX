@@ -30,8 +30,8 @@ function RewardsTab:Build(win, app)
 		table.insert(names, name)
 		ids[name] = id
 	end
-	tab:AddSection("Boosters")
-		:AddDropdown("Rewards_Boosters", { Title = "Auto Use Boosters", Values = names, Multi = true, Default = {} })
+	local boosters = tab:AddSection("Boosters")
+	boosters:AddDropdown("Rewards_Boosters", { Title = "Boosters", Values = names, Multi = true, Default = {} })
 		:OnChanged(function(value)
 			local set = {}
 			for name, on in pairs(value) do
@@ -40,6 +40,10 @@ function RewardsTab:Build(win, app)
 				end
 			end
 			cfg.AutoBoosters = set
+		end)
+	boosters:AddToggle("Rewards_AutoBoosters", { Title = "Auto Use Boosters", Default = cfg.AutoUseBoosters })
+		:OnChanged(function(value)
+			cfg.AutoUseBoosters = value
 		end)
 end
 

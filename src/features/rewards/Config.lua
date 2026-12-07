@@ -6,6 +6,7 @@ return {
 	AutoDailyBonus = true,
 	Boosters = { "damage_booster", "gold_booster", "xp_booster" },
 	AutoBoosters = {},
+	AutoUseBoosters = false,
 
 	Interval = 10,
 	QuestRetryDelay = 300,

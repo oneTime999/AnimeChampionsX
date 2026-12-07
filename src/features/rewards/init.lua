@@ -145,7 +145,7 @@ function Rewards:_loop()
 		local data = PlayerData.Get()
 		if data then
 			pcall(self._claimAll, self, data)
-			if os.clock() - lastBooster >= 5 then
+			if cfg.AutoUseBoosters and os.clock() - lastBooster >= 5 then
 				for _, id in ipairs(cfg.Boosters) do
 					if cfg.AutoBoosters[id] and PlayerData.Item(id) > 0 then
 						lastBooster = os.clock()

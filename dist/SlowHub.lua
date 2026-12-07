@@ -103,6 +103,14 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.18.1",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Summon: Ultra Luck Booster added (above Super)",
+			"Rewards: Auto Use Boosters toggle",
+		},
+	},
+	{
 		Version = "2.18.0",
 		Date = "Dec 7, 2026",
 		Changes = {
@@ -400,7 +408,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.18.0",
+	Version = "2.18.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -2772,6 +2780,7 @@ return {
 	AutoDailyBonus = true,
 	Boosters = { "damage_booster", "gold_booster", "xp_booster" },
 	AutoBoosters = {},
+	AutoUseBoosters = false,
 
 	Interval = 10,
 	QuestRetryDelay = 300,
@@ -2934,7 +2943,7 @@ function Rewards:_loop()
 		local data = PlayerData.Get()
 		if data then
 			pcall(self._claimAll, self, data)
-			if os.clock() - lastBooster >= 5 then
+			if cfg.AutoUseBoosters and os.clock() - lastBooster >= 5 then
 				for _, id in ipairs(cfg.Boosters) do
 					if cfg.AutoBoosters[id] and PlayerData.Item(id) > 0 then
 						lastBooster = os.clock()
@@ -2972,7 +2981,7 @@ return {
 	AutoSummon = false,
 	UseLuckBooster = false,
 	-- best first; the first selected one the player owns is used
-	LuckBoosters = { "super_luck_booster", "luck_booster" },
+	LuckBoosters = { "ultra_luck_booster", "super_luck_booster", "luck_booster" },
 	SelectedBoosters = { luck_booster = true },
 	Banner = "alien",
 	Amount = 10,
@@ -5645,8 +5654,8 @@ function RewardsTab:Build(win, app)
 		table.insert(names, name)
 		ids[name] = id
 	end
-	tab:AddSection("Boosters")
-		:AddDropdown("Rewards_Boosters", { Title = "Auto Use Boosters", Values = names, Multi = true, Default = {} })
+	local boosters = tab:AddSection("Boosters")
+	boosters:AddDropdown("Rewards_Boosters", { Title = "Boosters", Values = names, Multi = true, Default = {} })
 		:OnChanged(function(value)
 			local set = {}
 			for name, on in pairs(value) do
@@ -5655,6 +5664,10 @@ function RewardsTab:Build(win, app)
 				end
 			end
 			cfg.AutoBoosters = set
+		end)
+	boosters:AddToggle("Rewards_AutoBoosters", { Title = "Auto Use Boosters", Default = cfg.AutoUseBoosters })
+		:OnChanged(function(value)
+			cfg.AutoUseBoosters = value
 		end)
 end
 

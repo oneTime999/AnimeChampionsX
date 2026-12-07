@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.18.1",
+		Date = "Dec 7, 2026",
+		Changes = {
+			"Summon: Ultra Luck Booster added (above Super)",
+			"Rewards: Auto Use Boosters toggle",
+		},
+	},
+	{
 		Version = "2.18.0",
 		Date = "Dec 7, 2026",
 		Changes = {

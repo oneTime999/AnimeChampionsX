@@ -2,7 +2,7 @@ return {
 	AutoSummon = false,
 	UseLuckBooster = false,
 	-- best first; the first selected one the player owns is used
-	LuckBoosters = { "super_luck_booster", "luck_booster" },
+	LuckBoosters = { "ultra_luck_booster", "super_luck_booster", "luck_booster" },
 	SelectedBoosters = { luck_booster = true },
 	Banner = "alien",
 	Amount = 10,
