@@ -39,13 +39,15 @@ local function line(e, body)
 end
 
 local function rewardIcon(cfg, reward)
+	-- the longest matching key wins ("holiday trait" before "trait")
 	local lower = string.lower(reward)
+	local best, bestLength = nil, 0
 	for key, icon in pairs(cfg.RewardIcons) do
-		if string.find(lower, key, 1, true) then
-			return icon
+		if #key > bestLength and string.find(lower, key, 1, true) then
+			best, bestLength = icon, #key
 		end
 	end
-	return cfg.Emojis.Reward
+	return best or cfg.Emojis.Reward
 end
 
 local function groupDigits(value)

@@ -268,7 +268,7 @@ function Webhook:BuildMatch(pending)
 	if type(snapshot.rewards) == "table" then
 		for _, reward in pairs(snapshot.rewards) do
 			if type(reward) == "table" then
-				local id = reward.itemId or reward.kind or "item"
+				local id = reward.itemId or reward.characterId or reward.championId or reward.id or reward.kind or "item"
 				table.insert(rewards, { Name = Webhook.ItemName(tostring(id)), Amount = tonumber(reward.amount) or 1 })
 			end
 		end

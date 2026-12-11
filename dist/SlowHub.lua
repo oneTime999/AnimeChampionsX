@@ -105,6 +105,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.1",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Webhook icons: Candy Cane, Holiday Trait Tokens and Aokiji",
+		},
+	},
+	{
 		Version = "2.23.0",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -479,7 +486,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.23.0",
+	Version = "2.23.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -3411,6 +3418,9 @@ return {
 
 	RewardIcons = {
 		finger = "<:dedo:1578647240262557706>",
+		["holiday trait"] = "<:rrnatal:1580605500104511498>",
+		candy = "<:benga:1580095539360309408>",
+		aokiji = "<:aokiji:1581047580509470841>",
 		medal = "<:moedaraid1:1576004052079214682>",
 		key = "<:chave:1577355405598785588>",
 		["tower coin"] = "<:moedaraid2:1576071363297550446>",
@@ -3467,13 +3477,15 @@ local function line(e, body)
 end
 
 local function rewardIcon(cfg, reward)
+	-- the longest matching key wins ("holiday trait" before "trait")
 	local lower = string.lower(reward)
+	local best, bestLength = nil, 0
 	for key, icon in pairs(cfg.RewardIcons) do
-		if string.find(lower, key, 1, true) then
-			return icon
+		if #key > bestLength and string.find(lower, key, 1, true) then
+			best, bestLength = icon, #key
 		end
 	end
-	return cfg.Emojis.Reward
+	return best or cfg.Emojis.Reward
 end
 
 local function groupDigits(value)
@@ -4117,7 +4129,7 @@ function Webhook:BuildMatch(pending)
 	if type(snapshot.rewards) == "table" then
 		for _, reward in pairs(snapshot.rewards) do
 			if type(reward) == "table" then
-				local id = reward.itemId or reward.kind or "item"
+				local id = reward.itemId or reward.characterId or reward.championId or reward.id or reward.kind or "item"
 				table.insert(rewards, { Name = Webhook.ItemName(tostring(id)), Amount = tonumber(reward.amount) or 1 })
 			end
 		end

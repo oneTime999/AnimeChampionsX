@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.1",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Webhook icons: Candy Cane, Holiday Trait Tokens and Aokiji",
+		},
+	},
+	{
 		Version = "2.23.0",
 		Date = "Dec 11, 2026",
 		Changes = {

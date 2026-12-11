@@ -42,6 +42,9 @@ return {
 
 	RewardIcons = {
 		finger = "<:dedo:1578647240262557706>",
+		["holiday trait"] = "<:rrnatal:1580605500104511498>",
+		candy = "<:benga:1580095539360309408>",
+		aokiji = "<:aokiji:1581047580509470841>",
 		medal = "<:moedaraid1:1576004052079214682>",
 		key = "<:chave:1577355405598785588>",
 		["tower coin"] = "<:moedaraid2:1576071363297550446>",
