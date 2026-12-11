@@ -104,6 +104,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.21.2",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"New Christmas cards in the priority: Brace and Overtime",
+		},
+	},
+	{
 		Version = "2.21.1",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -448,7 +455,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.21.1",
+	Version = "2.21.2",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -1848,6 +1855,7 @@ return {
 		"mend",
 		"triage",
 		"hold_the_line",
+		"brace",
 		"grievous_wounds",
 		"giant_slayer",
 		"overload",
@@ -1861,6 +1869,7 @@ return {
 		"shatter",
 		"finisher",
 		"deadeye",
+		"overtime",
 	},
 }
 end

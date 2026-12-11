@@ -52,6 +52,7 @@ return {
 		"mend",
 		"triage",
 		"hold_the_line",
+		"brace",
 		"grievous_wounds",
 		"giant_slayer",
 		"overload",
@@ -65,5 +66,6 @@ return {
 		"shatter",
 		"finisher",
 		"deadeye",
+		"overtime",
 	},
 }

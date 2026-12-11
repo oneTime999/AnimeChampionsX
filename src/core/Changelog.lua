@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.21.2",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"New Christmas cards in the priority: Brace and Overtime",
+		},
+	},
+	{
 		Version = "2.21.1",
 		Date = "Dec 11, 2026",
 		Changes = {
