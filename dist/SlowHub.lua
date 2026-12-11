@@ -104,6 +104,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.21.1",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Summon amount up to 40",
+		},
+	},
+	{
 		Version = "2.21.0",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -441,7 +448,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.21.0",
+	Version = "2.21.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -3098,7 +3105,7 @@ return {
 	Banner = "alien",
 	Amount = 10,
 	MinAmount = 1,
-	MaxAmount = 30,
+	MaxAmount = 40,
 	Interval = 1,
 
 	Banners = {
