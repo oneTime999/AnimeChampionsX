@@ -6,8 +6,9 @@ local Orders = Import("src/game/Orders")
 local Combat = {}
 
 function Combat.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		if not cfg.AutoFarm or raids.Busy or not raids:IsValidPlace() then
 			task.wait(0.3)
 			continue

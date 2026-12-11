@@ -11,6 +11,7 @@ local TABS = {
 	"src/ui/tabs/Summon",
 	"src/ui/tabs/Raids",
 	"src/ui/tabs/Cards",
+	"src/ui/tabs/Christmas",
 	"src/ui/tabs/Tower",
 	"src/ui/tabs/StatReroll",
 	"src/ui/tabs/TraitReroll",

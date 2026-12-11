@@ -43,13 +43,14 @@ local function isOngoingStage()
 end
 
 function Stage.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	local screen = nil
 	local idleSince = nil
 	local lastIdleAction = -math.huge
 	local lastScan = -math.huge
 
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		local now = os.clock()
 		local active = Flow.IsRaidActive(raids)
 		local offered = active and CardScreen.GetOffered() or nil

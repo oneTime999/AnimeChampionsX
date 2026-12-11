@@ -48,7 +48,7 @@ function Flow.IsRaidActive(raids)
 end
 
 function Flow.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	local state = "fighting"
 	local stateSince = os.clock()
 	local handledEndAt = -math.huge
@@ -166,6 +166,7 @@ function Flow.Run(raids)
 	raids.StateSince = stateSince
 
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		if not Flow.IsRaidActive(raids) then
 			if state ~= "fighting" then
 				setState("fighting", "not in a raid")
@@ -182,7 +183,9 @@ function Flow.Run(raids)
 			enemies = Packs.FindNearestEnemy() ~= nil
 		end
 
-		if state ~= "fighting" and RaidEvents.RunStartedAt > run.At then
+		if state ~= "fighting" and not RaidEvents.Outcome and RaidEvents.EndedAt < run.At and RaidEvents.RunStartedAt <= run.At then
+			setState("fighting", "run is still ongoing")
+		elseif state ~= "fighting" and RaidEvents.RunStartedAt > run.At then
 			setState("fighting", "new run")
 		elseif state == "retry" and run.Votes > 0 and RaidEvents.TransitionAt > run.VoteAt and now - RaidEvents.TransitionAt > 5 then
 			setState("fighting", "replay started")
@@ -191,7 +194,7 @@ function Flow.Run(raids)
 		if state == "fighting" then
 			if RaidEvents.Outcome and RaidEvents.EndedAt > handledEndAt then
 				beginEnd(RaidEvents.Outcome, "run ended: " .. RaidEvents.Outcome)
-			elseif scan and now - stateSince > DEFEAT_UI_GRACE then
+			elseif scan and now - stateSince > DEFEAT_UI_GRACE and now - RaidEvents.SnapshotAt > 15 then
 				-- fallbacks for when the server events were missed
 				local normal = cfg.AutoChest and Chest.FindNew(cfg, handled)
 				if normal and not enemies then

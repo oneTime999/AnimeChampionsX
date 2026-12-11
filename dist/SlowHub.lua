@@ -104,6 +104,15 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.22.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"New Christmas tab with its own toggles (separate from normal raids)",
+			"Fixed Christmas raid stopping at Segment 2 and the webhook being sent before the end",
+			"Run end is only guessed from the map when the server is silent, and dropped if the server says the run continues",
+		},
+	},
+	{
 		Version = "2.21.2",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -455,7 +464,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.21.2",
+	Version = "2.22.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -1767,8 +1776,9 @@ local Orders = Import("src/game/Orders")
 local Combat = {}
 
 function Combat.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		if not cfg.AutoFarm or raids.Busy or not raids:IsValidPlace() then
 			task.wait(0.3)
 			continue
@@ -1884,11 +1894,12 @@ local RewardsPopup = Import("src/game/RewardsPopup")
 local Dismiss = {}
 
 function Dismiss.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	local openSince, lastClick, clicks = nil, 0, 0
 	local lastGeneration = RewardsPopup.Generation
 
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		if RewardsPopup.Generation ~= lastGeneration then
 			lastGeneration = RewardsPopup.Generation
 			openSince, lastClick, clicks = nil, 0, 0
@@ -1964,7 +1975,7 @@ function Flow.IsRaidActive(raids)
 end
 
 function Flow.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	local state = "fighting"
 	local stateSince = os.clock()
 	local handledEndAt = -math.huge
@@ -2082,6 +2093,7 @@ function Flow.Run(raids)
 	raids.StateSince = stateSince
 
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		if not Flow.IsRaidActive(raids) then
 			if state ~= "fighting" then
 				setState("fighting", "not in a raid")
@@ -2098,7 +2110,9 @@ function Flow.Run(raids)
 			enemies = Packs.FindNearestEnemy() ~= nil
 		end
 
-		if state ~= "fighting" and RaidEvents.RunStartedAt > run.At then
+		if state ~= "fighting" and not RaidEvents.Outcome and RaidEvents.EndedAt < run.At and RaidEvents.RunStartedAt <= run.At then
+			setState("fighting", "run is still ongoing")
+		elseif state ~= "fighting" and RaidEvents.RunStartedAt > run.At then
 			setState("fighting", "new run")
 		elseif state == "retry" and run.Votes > 0 and RaidEvents.TransitionAt > run.VoteAt and now - RaidEvents.TransitionAt > 5 then
 			setState("fighting", "replay started")
@@ -2107,7 +2121,7 @@ function Flow.Run(raids)
 		if state == "fighting" then
 			if RaidEvents.Outcome and RaidEvents.EndedAt > handledEndAt then
 				beginEnd(RaidEvents.Outcome, "run ended: " .. RaidEvents.Outcome)
-			elseif scan and now - stateSince > DEFEAT_UI_GRACE then
+			elseif scan and now - stateSince > DEFEAT_UI_GRACE and now - RaidEvents.SnapshotAt > 15 then
 				-- fallbacks for when the server events were missed
 				local normal = cfg.AutoChest and Chest.FindNew(cfg, handled)
 				if normal and not enemies then
@@ -2217,13 +2231,14 @@ local function isOngoingStage()
 end
 
 function Stage.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	local screen = nil
 	local idleSince = nil
 	local lastIdleAction = -math.huge
 	local lastScan = -math.huge
 
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		local now = os.clock()
 		local active = Flow.IsRaidActive(raids)
 		local offered = active and CardScreen.GetOffered() or nil
@@ -2309,6 +2324,7 @@ local Dismiss = Import("src/features/raids/Dismiss")
 local Raids = {
 	Name = "Raids",
 	Config = Import("src/features/raids/Config"),
+	ChristmasConfig = nil,
 	_running = false,
 	Busy = false,
 	ChestPending = false,
@@ -2319,6 +2335,14 @@ local Raids = {
 
 function Raids:Init(app)
 	self.App = app
+	self.ChristmasConfig = setmetatable({
+		AutoFarm = true,
+		AutoCard = true,
+		AutoStage = true,
+		AutoChest = true,
+		AutoBigChest = true,
+		AutoRetry = true,
+	}, { __index = self.Config })
 	if self:IsValidPlace() then
 		task.spawn(Resolver.Init)
 		task.spawn(RaidEvents.Init, app)
@@ -2327,6 +2351,19 @@ function Raids:Init(app)
 		end)
 	end
 	self:Start()
+end
+
+-- The Christmas raid has its own toggles; everything else falls back to the raid config
+function Raids:ActiveConfig()
+	if self:IsChristmas() then
+		return self.ChristmasConfig
+	end
+	return self.Config
+end
+
+function Raids:IsChristmas()
+	local activity = RaidEvents.ActivityId
+	return type(activity) == "string" and string.sub(activity, 1, 9) == "christmas"
 end
 
 function Raids:IsValidPlace()
@@ -4058,6 +4095,16 @@ function Webhook:_raidLoop()
 			end
 		end
 
+		-- an end that the server later contradicted (run still ongoing): forget it
+		if pending and not RaidEvents.Outcome and RaidEvents.EndedAt < pending.EndedAt and RaidEvents.RunStartedAt <= pending.EndedAt then
+			if pending.Outcome == "VICTORY" then
+				self.Session.Wins -= 1
+			else
+				self.Session.Losses -= 1
+			end
+			pending = nil
+		end
+
 		if pending then
 			if not pending.RunId and RaidEvents.RunStartedAt <= pending.EndedAt then
 				pending.RunId = RaidEvents.RunId
@@ -4985,13 +5032,16 @@ function RaidEvents.IsRaid()
 end
 
 -- force: used by the fallbacks, ends the run even if an older end is still stored
+-- force: used by the fallbacks (guesses from the map/UI). A guessed end is dropped as soon as
+-- the server says the run is still ongoing.
 function RaidEvents.MarkEnded(outcome, source, force)
 	if not outcome or (RaidEvents.Outcome and not force) then
 		return false
 	end
 	RaidEvents.Outcome = outcome
 	RaidEvents.EndedAt = os.clock()
-	if RaidEvents.RunId then
+	RaidEvents.Guessed = force == true
+	if RaidEvents.RunId and not force then
 		finished[RaidEvents.RunId] = true
 	end
 	Log.Add("Run %s ended: %s (%s)", tostring(RaidEvents.RunId), outcome, source)
@@ -5037,7 +5087,18 @@ function handlers.MatchResults_Snapshot(data)
 	RaidEvents.ChestWaiting = data.chestWaiting
 
 	if outcome then
+		if RaidEvents.Guessed then
+			RaidEvents.Guessed = false
+			if RaidEvents.RunId then
+				finished[RaidEvents.RunId] = true
+			end
+		end
 		RaidEvents.MarkEnded(outcome, "snapshot " .. tostring(data.status))
+	elseif RaidEvents.Outcome and RaidEvents.Guessed and runId == RaidEvents.RunId then
+		Log.Add("Guessed end dropped: run %s is still ongoing", tostring(runId))
+		RaidEvents.Outcome = nil
+		RaidEvents.Guessed = false
+		RaidEvents.EndedAt = -math.huge
 	end
 	if RaidEvents.Outcome and RaidEvents.RunId then
 		finished[RaidEvents.RunId] = true
@@ -5045,6 +5106,7 @@ function handlers.MatchResults_Snapshot(data)
 end
 
 function handlers.MatchResults_OutcomeBanner(outcome)
+	RaidEvents.Guessed = false
 	RaidEvents.MarkEnded(RaidEvents.ParseOutcome(outcome), "banner " .. tostring(outcome))
 end
 
@@ -5314,6 +5376,7 @@ local TABS = {
 	"src/ui/tabs/Summon",
 	"src/ui/tabs/Raids",
 	"src/ui/tabs/Cards",
+	"src/ui/tabs/Christmas",
 	"src/ui/tabs/Tower",
 	"src/ui/tabs/StatReroll",
 	"src/ui/tabs/TraitReroll",
@@ -5480,6 +5543,38 @@ function CardsTab:Build(win, app, Fluent)
 end
 
 return CardsTab
+end
+
+modules["src/ui/tabs/Christmas"] = function(...)
+local ChristmasTab = {}
+
+function ChristmasTab:Build(win, app)
+	local raids = app:Get("raids")
+	if not raids or not raids.ChristmasConfig then
+		return
+	end
+	local cfg = raids.ChristmasConfig
+
+	local tab = win:AddTab({ Title = "Christmas", Icon = "snowflake" })
+	local toggles = {
+		{ Section = "Farm", Id = "Xmas_AutoFarm", Key = "AutoFarm", Title = "Auto Farm" },
+		{ Section = "Farm", Id = "Xmas_AutoChest", Key = "AutoChest", Title = "Auto Collect Chest" },
+		{ Section = "Farm", Id = "Xmas_AutoBigChest", Key = "AutoBigChest", Title = "Auto Collect Free Chest" },
+		{ Section = "Segments", Id = "Xmas_AutoCard", Key = "AutoCard", Title = "Auto Vote Card" },
+		{ Section = "Segments", Id = "Xmas_AutoStage", Key = "AutoStage", Title = "Auto Next Segment" },
+		{ Section = "Segments", Id = "Xmas_AutoRetry", Key = "AutoRetry", Title = "Auto Retry" },
+	}
+	local sections = {}
+	for _, entry in ipairs(toggles) do
+		sections[entry.Section] = sections[entry.Section] or tab:AddSection(entry.Section)
+		sections[entry.Section]:AddToggle(entry.Id, { Title = entry.Title, Default = rawget(cfg, entry.Key) })
+			:OnChanged(function(value)
+				cfg[entry.Key] = value
+			end)
+	end
+end
+
+return ChristmasTab
 end
 
 modules["src/ui/tabs/Dismantle"] = function(...)

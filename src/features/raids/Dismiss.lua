@@ -7,11 +7,12 @@ local RewardsPopup = Import("src/game/RewardsPopup")
 local Dismiss = {}
 
 function Dismiss.Run(raids)
-	local cfg = raids.Config
+	local cfg = raids:ActiveConfig()
 	local openSince, lastClick, clicks = nil, 0, 0
 	local lastGeneration = RewardsPopup.Generation
 
 	while raids:IsRunning() do
+		cfg = raids:ActiveConfig()
 		if RewardsPopup.Generation ~= lastGeneration then
 			lastGeneration = RewardsPopup.Generation
 			openSince, lastClick, clicks = nil, 0, 0

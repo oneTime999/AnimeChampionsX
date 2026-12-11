@@ -374,6 +374,16 @@ function Webhook:_raidLoop()
 			end
 		end
 
+		-- an end that the server later contradicted (run still ongoing): forget it
+		if pending and not RaidEvents.Outcome and RaidEvents.EndedAt < pending.EndedAt and RaidEvents.RunStartedAt <= pending.EndedAt then
+			if pending.Outcome == "VICTORY" then
+				self.Session.Wins -= 1
+			else
+				self.Session.Losses -= 1
+			end
+			pending = nil
+		end
+
 		if pending then
 			if not pending.RunId and RaidEvents.RunStartedAt <= pending.EndedAt then
 				pending.RunId = RaidEvents.RunId

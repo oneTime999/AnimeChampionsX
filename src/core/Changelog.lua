@@ -1,6 +1,15 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.22.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"New Christmas tab with its own toggles (separate from normal raids)",
+			"Fixed Christmas raid stopping at Segment 2 and the webhook being sent before the end",
+			"Run end is only guessed from the map when the server is silent, and dropped if the server says the run continues",
+		},
+	},
+	{
 		Version = "2.21.2",
 		Date = "Dec 11, 2026",
 		Changes = {

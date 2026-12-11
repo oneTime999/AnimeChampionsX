@@ -10,6 +10,7 @@ local Dismiss = Import("src/features/raids/Dismiss")
 local Raids = {
 	Name = "Raids",
 	Config = Import("src/features/raids/Config"),
+	ChristmasConfig = nil,
 	_running = false,
 	Busy = false,
 	ChestPending = false,
@@ -20,6 +21,14 @@ local Raids = {
 
 function Raids:Init(app)
 	self.App = app
+	self.ChristmasConfig = setmetatable({
+		AutoFarm = true,
+		AutoCard = true,
+		AutoStage = true,
+		AutoChest = true,
+		AutoBigChest = true,
+		AutoRetry = true,
+	}, { __index = self.Config })
 	if self:IsValidPlace() then
 		task.spawn(Resolver.Init)
 		task.spawn(RaidEvents.Init, app)
@@ -28,6 +37,19 @@ function Raids:Init(app)
 		end)
 	end
 	self:Start()
+end
+
+-- The Christmas raid has its own toggles; everything else falls back to the raid config
+function Raids:ActiveConfig()
+	if self:IsChristmas() then
+		return self.ChristmasConfig
+	end
+	return self.Config
+end
+
+function Raids:IsChristmas()
+	local activity = RaidEvents.ActivityId
+	return type(activity) == "string" and string.sub(activity, 1, 9) == "christmas"
 end
 
 function Raids:IsValidPlace()

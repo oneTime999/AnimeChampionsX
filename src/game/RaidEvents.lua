@@ -94,13 +94,16 @@ function RaidEvents.IsRaid()
 end
 
 -- force: used by the fallbacks, ends the run even if an older end is still stored
+-- force: used by the fallbacks (guesses from the map/UI). A guessed end is dropped as soon as
+-- the server says the run is still ongoing.
 function RaidEvents.MarkEnded(outcome, source, force)
 	if not outcome or (RaidEvents.Outcome and not force) then
 		return false
 	end
 	RaidEvents.Outcome = outcome
 	RaidEvents.EndedAt = os.clock()
-	if RaidEvents.RunId then
+	RaidEvents.Guessed = force == true
+	if RaidEvents.RunId and not force then
 		finished[RaidEvents.RunId] = true
 	end
 	Log.Add("Run %s ended: %s (%s)", tostring(RaidEvents.RunId), outcome, source)
@@ -146,7 +149,18 @@ function handlers.MatchResults_Snapshot(data)
 	RaidEvents.ChestWaiting = data.chestWaiting
 
 	if outcome then
+		if RaidEvents.Guessed then
+			RaidEvents.Guessed = false
+			if RaidEvents.RunId then
+				finished[RaidEvents.RunId] = true
+			end
+		end
 		RaidEvents.MarkEnded(outcome, "snapshot " .. tostring(data.status))
+	elseif RaidEvents.Outcome and RaidEvents.Guessed and runId == RaidEvents.RunId then
+		Log.Add("Guessed end dropped: run %s is still ongoing", tostring(runId))
+		RaidEvents.Outcome = nil
+		RaidEvents.Guessed = false
+		RaidEvents.EndedAt = -math.huge
 	end
 	if RaidEvents.Outcome and RaidEvents.RunId then
 		finished[RaidEvents.RunId] = true
@@ -154,6 +168,7 @@ function handlers.MatchResults_Snapshot(data)
 end
 
 function handlers.MatchResults_OutcomeBanner(outcome)
+	RaidEvents.Guessed = false
 	RaidEvents.MarkEnded(RaidEvents.ParseOutcome(outcome), "banner " .. tostring(outcome))
 end
 
