@@ -34,14 +34,17 @@ function RaidJoin:IsRunning()
 	return self._running and self.App.Running
 end
 
-function RaidJoin:Join()
+-- map/tier default to the Auto Join settings (the Christmas Cycle passes its own map)
+function RaidJoin:Join(map, tier)
 	local cfg = self.Config
+	map = map or cfg.Map
+	tier = tier or cfg.Tier
 	local position = portalPosition()
 	if position then
 		Character.TeleportTo(position, Vector3.new(0, 3, 0))
 		task.wait(1)
 	end
-	Remotes.Fire("Lobby_SetChosenChallenge", cfg.Map, cfg.Tier)
+	Remotes.Fire("Lobby_SetChosenChallenge", map, tier)
 	task.wait(0.5)
 	Remotes.Fire("Lobby_SetReady", true, 1)
 end

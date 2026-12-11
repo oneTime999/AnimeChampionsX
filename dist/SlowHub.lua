@@ -105,6 +105,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.2",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Fixed Auto Join going to the Christmas raid by itself after the Christmas Cycle was used",
+		},
+	},
+	{
 		Version = "2.23.1",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -486,7 +493,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.23.1",
+	Version = "2.23.2",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -900,16 +907,14 @@ function Cycle:_lobbyStep()
 		if farm then
 			farm:SetMode(nil)
 		end
-		if join then
-			join.Config.Map = "christmas"
-			join.Config.AutoJoin = true
+		-- joins by itself: the Auto Join settings in the Raids tab are never touched
+		if join and os.clock() - (self._joinAt or -math.huge) >= join.Config.Interval then
+			self._joinAt = os.clock()
+			pcall(join.Join, join, "christmas", join.Config.Tier)
 		end
 		return
 	end
 
-	if join then
-		join.Config.AutoJoin = false
-	end
 	local world = Services.LocalPlayer:GetAttribute("OverworldWorldId")
 	if world ~= self.World and os.clock() - (self._travelAt or -math.huge) >= TRAVEL_RETRY then
 		self._travelAt = os.clock()
@@ -1605,14 +1610,17 @@ function RaidJoin:IsRunning()
 	return self._running and self.App.Running
 end
 
-function RaidJoin:Join()
+-- map/tier default to the Auto Join settings (the Christmas Cycle passes its own map)
+function RaidJoin:Join(map, tier)
 	local cfg = self.Config
+	map = map or cfg.Map
+	tier = tier or cfg.Tier
 	local position = portalPosition()
 	if position then
 		Character.TeleportTo(position, Vector3.new(0, 3, 0))
 		task.wait(1)
 	end
-	Remotes.Fire("Lobby_SetChosenChallenge", cfg.Map, cfg.Tier)
+	Remotes.Fire("Lobby_SetChosenChallenge", map, tier)
 	task.wait(0.5)
 	Remotes.Fire("Lobby_SetReady", true, 1)
 end

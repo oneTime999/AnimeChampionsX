@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.2",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Fixed Auto Join going to the Christmas raid by itself after the Christmas Cycle was used",
+		},
+	},
+	{
 		Version = "2.23.1",
 		Date = "Dec 11, 2026",
 		Changes = {

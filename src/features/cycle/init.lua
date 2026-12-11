@@ -79,16 +79,14 @@ function Cycle:_lobbyStep()
 		if farm then
 			farm:SetMode(nil)
 		end
-		if join then
-			join.Config.Map = "christmas"
-			join.Config.AutoJoin = true
+		-- joins by itself: the Auto Join settings in the Raids tab are never touched
+		if join and os.clock() - (self._joinAt or -math.huge) >= join.Config.Interval then
+			self._joinAt = os.clock()
+			pcall(join.Join, join, "christmas", join.Config.Tier)
 		end
 		return
 	end
 
-	if join then
-		join.Config.AutoJoin = false
-	end
 	local world = Services.LocalPlayer:GetAttribute("OverworldWorldId")
 	if world ~= self.World and os.clock() - (self._travelAt or -math.huge) >= TRAVEL_RETRY then
 		self._travelAt = os.clock()
