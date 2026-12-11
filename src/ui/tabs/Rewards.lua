@@ -16,6 +16,7 @@ function RewardsTab:Build(win, app)
 		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Auto Claim Milestones" },
 		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Auto Claim Index Discoveries" },
 		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Auto Claim Daily Bonus" },
+		{ Id = "Rewards_Codes", Key = "AutoCodes", Title = "Auto Redeem Codes" },
 	}
 	for _, entry in ipairs(toggles) do
 		claims:AddToggle(entry.Id, { Title = entry.Title, Default = cfg[entry.Key] })

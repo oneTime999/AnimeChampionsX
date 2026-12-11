@@ -104,6 +104,14 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.21.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas raid supported (Auto Farm, cards, both chests, retry, webhook) and added to Auto Join",
+			"Auto Redeem Codes (holidayupdate, delaychampions and the game's code list)",
+		},
+	},
+	{
 		Version = "2.20.0",
 		Date = "Dec 7, 2026",
 		Changes = {
@@ -433,7 +441,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.20.0",
+	Version = "2.21.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -1387,6 +1395,7 @@ return {
 		{ Id = "marines", Label = "Marines" },
 		{ Id = "fire_clan", Label = "Fire Clan" },
 		{ Id = "ant_hive", Label = "Ant Hive" },
+		{ Id = "christmas", Label = "Christmas (Event)" },
 	},
 }
 end
@@ -2840,6 +2849,8 @@ return {
 	AutoMilestones = true,
 	AutoDiscoveries = true,
 	AutoDailyBonus = true,
+	AutoCodes = true,
+	Codes = { "holidayupdate", "delaychampions" },
 	Boosters = { "damage_booster", "gold_booster", "xp_booster" },
 	AutoBoosters = {},
 	AutoUseBoosters = false,
@@ -3006,6 +3017,33 @@ function Rewards:_claimAll(data)
 	end
 end
 
+-- Codes: the known list plus whatever CodeListGet returns; each code is tried once per session
+local triedCodes = {}
+function Rewards:_redeemCodes()
+	local codes = {}
+	for _, code in ipairs(self.Config.Codes) do
+		table.insert(codes, code)
+	end
+	local ok, list = Remotes.Invoke("CodeListGet")
+	if ok and type(list) == "table" then
+		for key, value in pairs(list) do
+			local code = type(value) == "string" and value or (type(key) == "string" and key) or (type(value) == "table" and (value.code or value.key or value.id))
+			if type(code) == "string" then
+				table.insert(codes, code)
+			end
+		end
+	end
+	for _, code in ipairs(codes) do
+		local key = string.lower(code)
+		if not triedCodes[key] and self:IsRunning() and self.Config.AutoCodes then
+			triedCodes[key] = true
+			Log.Add("Redeeming code %s", key)
+			Remotes.Invoke("RedeemCode", key)
+			task.wait(1)
+		end
+	end
+end
+
 function Rewards:_loop()
 	local cfg = self.Config
 	local lastBooster = -math.huge
@@ -3013,6 +3051,10 @@ function Rewards:_loop()
 		local data = PlayerData.Get()
 		if data then
 			pcall(self._claimAll, self, data)
+			if cfg.AutoCodes and os.clock() - (self._codesAt or -math.huge) >= 600 then
+				self._codesAt = os.clock()
+				pcall(self._redeemCodes, self)
+			end
 			if cfg.AutoUseBoosters and os.clock() - lastBooster >= 5 then
 				for _, id in ipairs(cfg.Boosters) do
 					if cfg.AutoBoosters[id] and PlayerData.Item(id) > 0 then
@@ -5791,6 +5833,7 @@ function RewardsTab:Build(win, app)
 		{ Id = "Rewards_Milestones", Key = "AutoMilestones", Title = "Auto Claim Milestones" },
 		{ Id = "Rewards_Discoveries", Key = "AutoDiscoveries", Title = "Auto Claim Index Discoveries" },
 		{ Id = "Rewards_Daily", Key = "AutoDailyBonus", Title = "Auto Claim Daily Bonus" },
+		{ Id = "Rewards_Codes", Key = "AutoCodes", Title = "Auto Redeem Codes" },
 	}
 	for _, entry in ipairs(toggles) do
 		claims:AddToggle(entry.Id, { Title = entry.Title, Default = cfg[entry.Key] })

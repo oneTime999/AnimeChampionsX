@@ -4,6 +4,8 @@ return {
 	AutoMilestones = true,
 	AutoDiscoveries = true,
 	AutoDailyBonus = true,
+	AutoCodes = true,
+	Codes = { "holidayupdate", "delaychampions" },
 	Boosters = { "damage_booster", "gold_booster", "xp_booster" },
 	AutoBoosters = {},
 	AutoUseBoosters = false,

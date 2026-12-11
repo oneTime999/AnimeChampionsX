@@ -138,6 +138,33 @@ function Rewards:_claimAll(data)
 	end
 end
 
+-- Codes: the known list plus whatever CodeListGet returns; each code is tried once per session
+local triedCodes = {}
+function Rewards:_redeemCodes()
+	local codes = {}
+	for _, code in ipairs(self.Config.Codes) do
+		table.insert(codes, code)
+	end
+	local ok, list = Remotes.Invoke("CodeListGet")
+	if ok and type(list) == "table" then
+		for key, value in pairs(list) do
+			local code = type(value) == "string" and value or (type(key) == "string" and key) or (type(value) == "table" and (value.code or value.key or value.id))
+			if type(code) == "string" then
+				table.insert(codes, code)
+			end
+		end
+	end
+	for _, code in ipairs(codes) do
+		local key = string.lower(code)
+		if not triedCodes[key] and self:IsRunning() and self.Config.AutoCodes then
+			triedCodes[key] = true
+			Log.Add("Redeeming code %s", key)
+			Remotes.Invoke("RedeemCode", key)
+			task.wait(1)
+		end
+	end
+end
+
 function Rewards:_loop()
 	local cfg = self.Config
 	local lastBooster = -math.huge
@@ -145,6 +172,10 @@ function Rewards:_loop()
 		local data = PlayerData.Get()
 		if data then
 			pcall(self._claimAll, self, data)
+			if cfg.AutoCodes and os.clock() - (self._codesAt or -math.huge) >= 600 then
+				self._codesAt = os.clock()
+				pcall(self._redeemCodes, self)
+			end
 			if cfg.AutoUseBoosters and os.clock() - lastBooster >= 5 then
 				for _, id in ipairs(cfg.Boosters) do
 					if cfg.AutoBoosters[id] and PlayerData.Item(id) > 0 then

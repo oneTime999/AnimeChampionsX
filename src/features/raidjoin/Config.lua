@@ -14,5 +14,6 @@ return {
 		{ Id = "marines", Label = "Marines" },
 		{ Id = "fire_clan", Label = "Fire Clan" },
 		{ Id = "ant_hive", Label = "Ant Hive" },
+		{ Id = "christmas", Label = "Christmas (Event)" },
 	},
 }

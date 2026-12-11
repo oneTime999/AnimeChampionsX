@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.21.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas raid supported (Auto Farm, cards, both chests, retry, webhook) and added to Auto Join",
+			"Auto Redeem Codes (holidayupdate, delaychampions and the game's code list)",
+		},
+	},
+	{
 		Version = "2.20.0",
 		Date = "Dec 7, 2026",
 		Changes = {
