@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas Cycle: Christmas raid until 25/25, then farm the selected enemies in a world, back to Christmas when the limit refills",
+		},
+	},
+	{
 		Version = "2.22.1",
 		Date = "Dec 11, 2026",
 		Changes = {

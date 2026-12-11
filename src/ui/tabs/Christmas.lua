@@ -24,6 +24,32 @@ function ChristmasTab:Build(win, app)
 				cfg[entry.Key] = value
 			end)
 	end
+
+	local cycle = app:Get("cycle")
+	if cycle then
+		local names, ids = {}, {}
+		for _, id in ipairs(cycle.Worlds) do
+			local name = string.upper(string.sub(id, 1, 1)) .. string.sub(id, 2)
+			table.insert(names, name)
+			ids[name] = id
+		end
+		local section = tab:AddSection("Christmas Cycle")
+		section:AddParagraph({
+			Title = "How it works",
+			Content = "Christmas raid until 25/25, then farms the enemies selected in Main (or the nearest) in the chosen world, and goes back to Christmas when the limit refills.",
+		})
+		section:AddDropdown("Cycle_World", {
+			Title = "Farm world",
+			Values = names,
+			Default = "City",
+		}):OnChanged(function(value)
+			cycle.World = ids[value] or cycle.World
+		end)
+		section:AddToggle("Cycle_Enabled", { Title = "Christmas Cycle", Default = false })
+			:OnChanged(function(value)
+				cycle.Enabled = value
+			end)
+	end
 end
 
 return ChristmasTab
