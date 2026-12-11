@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.4",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas Cycle: leaves the raid through the results screen Return instead of a plain teleport",
+		},
+	},
+	{
 		Version = "2.23.3",
 		Date = "Dec 11, 2026",
 		Changes = {
