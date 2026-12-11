@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.22.1",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas raid limit (25 per day) in Wins left, the replay wait and the Raids tab",
+		},
+	},
+	{
 		Version = "2.22.0",
 		Date = "Dec 11, 2026",
 		Changes = {

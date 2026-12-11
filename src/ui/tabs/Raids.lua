@@ -77,18 +77,16 @@ function RaidsTab:Build(win, app, Fluent)
 		end
 	end)
 
-	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raids this hour", Content = "-" })
+	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raid limits", Content = "-" })
 	task.spawn(function()
 		while app.Running do
-			local data = PlayerData.Get()
-			local allowance = data and data.RaidAllowance
+			local Allowance = app.Import("src/game/Allowance")
 			local text = "Not available"
-			if type(allowance) == "table" then
-				local now = workspace:GetServerTimeNow()
-				local period = tonumber(allowance.period) or 0
-				local used = math.floor(now / 3600) > period and 0 or (tonumber(allowance.used) or 0)
-				local minutes = math.ceil(((math.floor(now / 3600) + 1) * 3600 - now) / 60)
-				text = string.format("%d / %d  ·  resets in %d min", used, cfg.RaidHourlyLimit, minutes)
+			local used, max, refill = Allowance.Get(nil)
+			if used then
+				text = string.format("Raids: %d / %d  ·  refills in %d min", used, max, math.ceil(refill / 60))
+				local xUsed, xMax, xRefill = Allowance.Get("christmas")
+				text ..= string.format("\nChristmas: %d / %d  ·  refills in %dh %dm", xUsed, xMax, math.floor(xRefill / 3600), math.floor(xRefill % 3600 / 60))
 			end
 			pcall(limit.SetDesc, limit, text)
 			task.wait(5)

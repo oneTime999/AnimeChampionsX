@@ -5,6 +5,7 @@ local Store = Import("src/core/Store")
 local MatchUI = Import("src/game/MatchUI")
 local RaidEvents = Import("src/game/RaidEvents")
 local PlayerData = Import("src/game/PlayerData")
+local Allowance = Import("src/game/Allowance")
 local Inventory = Import("src/game/Inventory")
 local Embed = Import("src/features/webhook/Embed")
 local Tower = Import("src/features/webhook/Tower")
@@ -100,17 +101,12 @@ function Webhook:ReadResources()
 	return resources
 end
 
--- "13/15": raid wins left this hour (RaidAllowance.used counts this hour's wins)
+-- "13/15": wins left for the current raid (hourly limit, or the daily limit of event raids)
 function Webhook.WinsLeft()
-	local data = PlayerData.Get()
-	local allowance = data and data.RaidAllowance
-	if type(allowance) ~= "table" then
+	local used, limit = Allowance.Get(Allowance.MapOf(RaidEvents.ActivityId))
+	if not used then
 		return nil
 	end
-	local raids = Webhook.App and Webhook.App:Get("raids")
-	local limit = raids and raids.Config.RaidHourlyLimit or 15
-	local hour = math.floor(Services.Workspace:GetServerTimeNow() / 3600)
-	local used = (tonumber(allowance.period) or -1) >= hour and (tonumber(allowance.used) or 0) or 0
 	return string.format("%d/%d", math.max(0, limit - used), limit)
 end
 

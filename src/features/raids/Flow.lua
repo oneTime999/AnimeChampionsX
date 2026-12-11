@@ -1,7 +1,7 @@
 local Import = ...
 local Services = Import("src/core/Services")
 local Remotes = Import("src/core/Remotes")
-local PlayerData = Import("src/game/PlayerData")
+local Allowance = Import("src/game/Allowance")
 local Packs = Import("src/game/Packs")
 local MatchUI = Import("src/game/MatchUI")
 local RaidEvents = Import("src/game/RaidEvents")
@@ -21,23 +21,13 @@ local POPUP_CLOSE_TIMEOUT = 10
 local DEFEAT_UI_GRACE = 20
 local SCAN_INTERVAL = 1
 
--- Seconds until the hourly raid limit resets, or nil when it is not reached.
--- The game keeps RaidAllowance = { period = current hour (unix time / 3600), used = raids this hour }.
-function Flow.LimitWait(cfg)
-	local data = PlayerData.Get()
-	local allowance = data and data.RaidAllowance
-	if type(allowance) ~= "table" then
-		return nil
+-- Seconds until the raid limit refills, or nil when it is not reached
+function Flow.LimitWait()
+	local used, limit, refill = Allowance.Get(Allowance.MapOf(RaidEvents.ActivityId))
+	if used and used >= limit then
+		return math.max(0, refill)
 	end
-	local used, period = tonumber(allowance.used), tonumber(allowance.period)
-	if not used or not period or used < cfg.RaidHourlyLimit then
-		return nil
-	end
-	local now = Services.Workspace:GetServerTimeNow()
-	if math.floor(now / 3600) > period then
-		return nil
-	end
-	return math.max(0, (period + 1) * 3600 - now)
+	return nil
 end
 
 function Flow.IsRaidActive(raids)
@@ -149,7 +139,7 @@ function Flow.Run(raids)
 
 			-- replay refused or not starting and the hourly limit is used up: wait for the next hour
 			if RaidEvents.RefusedAt > run.VoteAt or run.Votes >= cfg.RetryQuickVotes then
-				local wait = Flow.LimitWait(cfg)
+				local wait = Flow.LimitWait()
 				if wait then
 					if not run.LimitLogged then
 						run.LimitLogged = true

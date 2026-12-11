@@ -104,6 +104,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.22.1",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas raid limit (25 per day) in Wins left, the replay wait and the Raids tab",
+		},
+	},
+	{
 		Version = "2.22.0",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -464,7 +471,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.22.0",
+	Version = "2.22.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -1928,7 +1935,7 @@ modules["src/features/raids/Flow"] = function(...)
 local Import = ...
 local Services = Import("src/core/Services")
 local Remotes = Import("src/core/Remotes")
-local PlayerData = Import("src/game/PlayerData")
+local Allowance = Import("src/game/Allowance")
 local Packs = Import("src/game/Packs")
 local MatchUI = Import("src/game/MatchUI")
 local RaidEvents = Import("src/game/RaidEvents")
@@ -1948,23 +1955,13 @@ local POPUP_CLOSE_TIMEOUT = 10
 local DEFEAT_UI_GRACE = 20
 local SCAN_INTERVAL = 1
 
--- Seconds until the hourly raid limit resets, or nil when it is not reached.
--- The game keeps RaidAllowance = { period = current hour (unix time / 3600), used = raids this hour }.
-function Flow.LimitWait(cfg)
-	local data = PlayerData.Get()
-	local allowance = data and data.RaidAllowance
-	if type(allowance) ~= "table" then
-		return nil
+-- Seconds until the raid limit refills, or nil when it is not reached
+function Flow.LimitWait()
+	local used, limit, refill = Allowance.Get(Allowance.MapOf(RaidEvents.ActivityId))
+	if used and used >= limit then
+		return math.max(0, refill)
 	end
-	local used, period = tonumber(allowance.used), tonumber(allowance.period)
-	if not used or not period or used < cfg.RaidHourlyLimit then
-		return nil
-	end
-	local now = Services.Workspace:GetServerTimeNow()
-	if math.floor(now / 3600) > period then
-		return nil
-	end
-	return math.max(0, (period + 1) * 3600 - now)
+	return nil
 end
 
 function Flow.IsRaidActive(raids)
@@ -2076,7 +2073,7 @@ function Flow.Run(raids)
 
 			-- replay refused or not starting and the hourly limit is used up: wait for the next hour
 			if RaidEvents.RefusedAt > run.VoteAt or run.Votes >= cfg.RetryQuickVotes then
-				local wait = Flow.LimitWait(cfg)
+				local wait = Flow.LimitWait()
 				if wait then
 					if not run.LimitLogged then
 						run.LimitLogged = true
@@ -3726,6 +3723,7 @@ local Store = Import("src/core/Store")
 local MatchUI = Import("src/game/MatchUI")
 local RaidEvents = Import("src/game/RaidEvents")
 local PlayerData = Import("src/game/PlayerData")
+local Allowance = Import("src/game/Allowance")
 local Inventory = Import("src/game/Inventory")
 local Embed = Import("src/features/webhook/Embed")
 local Tower = Import("src/features/webhook/Tower")
@@ -3821,17 +3819,12 @@ function Webhook:ReadResources()
 	return resources
 end
 
--- "13/15": raid wins left this hour (RaidAllowance.used counts this hour's wins)
+-- "13/15": wins left for the current raid (hourly limit, or the daily limit of event raids)
 function Webhook.WinsLeft()
-	local data = PlayerData.Get()
-	local allowance = data and data.RaidAllowance
-	if type(allowance) ~= "table" then
+	local used, limit = Allowance.Get(Allowance.MapOf(RaidEvents.ActivityId))
+	if not used then
 		return nil
 	end
-	local raids = Webhook.App and Webhook.App:Get("raids")
-	local limit = raids and raids.Config.RaidHourlyLimit or 15
-	local hour = math.floor(Services.Workspace:GetServerTimeNow() / 3600)
-	local used = (tonumber(allowance.period) or -1) >= hour and (tonumber(allowance.used) or 0) or 0
 	return string.format("%d/%d", math.max(0, limit - used), limit)
 end
 
@@ -4139,6 +4132,49 @@ function Webhook:Stop()
 end
 
 return Webhook
+end
+
+modules["src/game/Allowance"] = function(...)
+local Import = ...
+local Services = Import("src/core/Services")
+local PlayerData = Import("src/game/PlayerData")
+
+-- Raid win limits kept in the player data:
+--   RaidAllowance                     normal raids, { period = unix hour, used }  limit 15 per hour
+--   RaidBaseAllowances.<map>          event raids,  { period = unix day,  used }  e.g. christmas: 25 per day
+local Allowance = {}
+
+local EVENT_LIMITS = { christmas = 25 }
+local HOURLY_LIMIT = 15
+
+-- used, limit, seconds until refill; mapId is the activity's map ("christmas", "curse_city", ...)
+function Allowance.Get(mapId)
+	local data = PlayerData.Get()
+	if not data then
+		return nil
+	end
+	local now = Services.Workspace:GetServerTimeNow()
+	local eventLimit = mapId and EVENT_LIMITS[mapId]
+	local entry, span, limit
+	if eventLimit then
+		local base = type(data.RaidBaseAllowances) == "table" and data.RaidBaseAllowances or {}
+		entry, span, limit = base[mapId], 86400, eventLimit
+	else
+		entry, span, limit = data.RaidAllowance, 3600, HOURLY_LIMIT
+	end
+	local current = math.floor(now / span)
+	local used = 0
+	if type(entry) == "table" and (tonumber(entry.period) or -1) >= current then
+		used = tonumber(entry.used) or 0
+	end
+	return used, limit, (current + 1) * span - now
+end
+
+function Allowance.MapOf(activityId)
+	return type(activityId) == "string" and string.match(activityId, "^([^/]+)") or nil
+end
+
+return Allowance
 end
 
 modules["src/game/EntityResolver"] = function(...)
@@ -5903,18 +5939,16 @@ function RaidsTab:Build(win, app, Fluent)
 		end
 	end)
 
-	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raids this hour", Content = "-" })
+	local limit = tab:AddSection("Hourly Limit"):AddParagraph({ Title = "Raid limits", Content = "-" })
 	task.spawn(function()
 		while app.Running do
-			local data = PlayerData.Get()
-			local allowance = data and data.RaidAllowance
+			local Allowance = app.Import("src/game/Allowance")
 			local text = "Not available"
-			if type(allowance) == "table" then
-				local now = workspace:GetServerTimeNow()
-				local period = tonumber(allowance.period) or 0
-				local used = math.floor(now / 3600) > period and 0 or (tonumber(allowance.used) or 0)
-				local minutes = math.ceil(((math.floor(now / 3600) + 1) * 3600 - now) / 60)
-				text = string.format("%d / %d  ·  resets in %d min", used, cfg.RaidHourlyLimit, minutes)
+			local used, max, refill = Allowance.Get(nil)
+			if used then
+				text = string.format("Raids: %d / %d  ·  refills in %d min", used, max, math.ceil(refill / 60))
+				local xUsed, xMax, xRefill = Allowance.Get("christmas")
+				text ..= string.format("\nChristmas: %d / %d  ·  refills in %dh %dm", xUsed, xMax, math.floor(xRefill / 3600), math.floor(xRefill % 3600 / 60))
 			end
 			pcall(limit.SetDesc, limit, text)
 			task.wait(5)
