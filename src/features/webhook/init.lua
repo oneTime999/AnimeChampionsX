@@ -36,6 +36,7 @@ local Webhook = {
 	Name = "Webhook",
 	Config = Import("src/features/webhook/Config"),
 	Session = { Wins = 0, Losses = 0 },
+	HasPending = false,
 	_running = false,
 }
 
@@ -296,8 +297,14 @@ function Webhook:BuildMatch(pending)
 		duration = pending.EndedAt - pending.StartedAt
 	end
 
+	-- the server's final word on the run wins over the first signal seen
+	local outcome = RaidEvents.ParseOutcome(snapshot.status) or pending.Outcome
+	if pending.RunId and pending.RunId == RaidEvents.RunId and RaidEvents.Outcome then
+		outcome = RaidEvents.Outcome
+	end
+
 	return {
-		Outcome = pending.Outcome,
+		Outcome = outcome,
 		Map = map,
 		Duration = duration,
 		WinsLeft = Webhook.WinsLeft(),
@@ -311,6 +318,11 @@ end
 
 function Webhook:SendMatch(pending)
 	local match = self:BuildMatch(pending)
+	if match.Outcome == "VICTORY" then
+		self.Session.Wins += 1
+	else
+		self.Session.Losses += 1
+	end
 	local names = {}
 	for _, reward in ipairs(match.Rewards) do
 		table.insert(names, reward.Name .. " " .. reward.Amount)
@@ -362,23 +374,14 @@ function Webhook:_raidLoop()
 					EndedAt = RaidEvents.EndedAt,
 					StartedAt = RaidEvents.RunStartedAt > -math.huge and RaidEvents.RunStartedAt or nil,
 				}
-				if pending.Outcome == "VICTORY" then
-					self.Session.Wins += 1
-				else
-					self.Session.Losses += 1
-				end
 			end
 		end
 
 		-- an end that the server later contradicted (run still ongoing): forget it
 		if pending and not RaidEvents.Outcome and RaidEvents.EndedAt < pending.EndedAt and RaidEvents.RunStartedAt <= pending.EndedAt then
-			if pending.Outcome == "VICTORY" then
-				self.Session.Wins -= 1
-			else
-				self.Session.Losses -= 1
-			end
 			pending = nil
 		end
+		self.HasPending = pending ~= nil
 
 		if pending then
 			if not pending.RunId and RaidEvents.RunStartedAt <= pending.EndedAt then

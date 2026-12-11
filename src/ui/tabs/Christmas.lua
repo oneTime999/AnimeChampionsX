@@ -47,7 +47,7 @@ function ChristmasTab:Build(win, app)
 		end)
 		section:AddToggle("Cycle_Enabled", { Title = "Christmas Cycle", Default = false })
 			:OnChanged(function(value)
-				cycle.Enabled = value
+				cycle:SetEnabled(value)
 			end)
 	end
 end

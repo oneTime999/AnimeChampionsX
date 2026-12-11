@@ -151,6 +151,9 @@ function handlers.MatchResults_Snapshot(data)
 	if outcome then
 		if RaidEvents.Guessed then
 			RaidEvents.Guessed = false
+			if RaidEvents.Outcome ~= outcome then
+				RaidEvents.Outcome = nil
+			end
 			if RaidEvents.RunId then
 				finished[RaidEvents.RunId] = true
 			end
@@ -168,6 +171,9 @@ function handlers.MatchResults_Snapshot(data)
 end
 
 function handlers.MatchResults_OutcomeBanner(outcome)
+	if RaidEvents.Guessed and RaidEvents.Outcome ~= RaidEvents.ParseOutcome(outcome) then
+		RaidEvents.Outcome = nil
+	end
 	RaidEvents.Guessed = false
 	RaidEvents.MarkEnded(RaidEvents.ParseOutcome(outcome), "banner " .. tostring(outcome))
 end

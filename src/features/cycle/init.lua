@@ -20,8 +20,10 @@ local Cycle = {
 }
 
 local LOADER = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/AnimeChampionsX/main/main.lua"))()'
-local LEAVE_GRACE = 15
+local LEAVE_GRACE = 5
 local TRAVEL_RETRY = 30
+local JOIN_GIVE_UP = 180
+local JOIN_PAUSE = 1800
 
 local function queueScript()
 	local queue = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
@@ -49,9 +51,11 @@ function Cycle.ChristmasLeft()
 	return limit - used
 end
 
+-- Leaves only after the chests are done (replay phase) and the webhook report was sent
 function Cycle:_raidStep()
 	local raids = self.App:Get("raids")
-	if not raids or not raids:IsChristmas() or raids.MatchState == "fighting" then
+	local webhook = self.App:Get("webhook")
+	if not raids or not raids:IsChristmas() or raids.MatchState ~= "retry" or (webhook and webhook.HasPending) then
 		self._endedSince = nil
 		return
 	end
@@ -75,16 +79,26 @@ function Cycle:_lobbyStep()
 		return
 	end
 
-	if left > 0 then
-		if farm then
-			farm:SetMode(nil)
+	local now = os.clock()
+	if left > 0 and now >= (self._joinBlockedUntil or 0) then
+		self._joiningSince = self._joiningSince or now
+		-- still in the lobby after a few minutes of joining (event over?): farm for a while
+		if now - self._joiningSince >= JOIN_GIVE_UP then
+			Log.Add("Could not join the Christmas raid, farming for 30 min")
+			self._joinBlockedUntil = now + JOIN_PAUSE
+			self._joiningSince = nil
+		else
+			self:_setFarm(nil)
+			-- joins by itself: the Auto Join settings in the Raids tab are never touched
+			if join and now - (self._joinAt or -math.huge) >= join.Config.Interval then
+				self._joinAt = now
+				pcall(join.Join, join, "christmas", join.Config.Tier)
+			end
+			return
 		end
-		-- joins by itself: the Auto Join settings in the Raids tab are never touched
-		if join and os.clock() - (self._joinAt or -math.huge) >= join.Config.Interval then
-			self._joinAt = os.clock()
-			pcall(join.Join, join, "christmas", join.Config.Tier)
-		end
-		return
+	end
+	if left <= 0 then
+		self._joiningSince = nil
 	end
 
 	local world = Services.LocalPlayer:GetAttribute("OverworldWorldId")
@@ -94,8 +108,32 @@ function Cycle:_lobbyStep()
 		Remotes.Invoke("Overworld_Travel", self.World)
 	end
 	if farm then
-		farm:SetMode(next(farm.Config.Selected) and "selected" or "nearest")
+		self:_setFarm(next(farm.Config.Selected) and "selected" or "nearest")
 	end
+end
+
+-- Farm mode changes made by the cycle are undone when the cycle is turned off
+function Cycle:_setFarm(mode)
+	local farm = self.App:Get("farm")
+	if not farm then
+		return
+	end
+	if self._savedMode == nil then
+		self._savedMode = { farm.Config.Mode }
+	end
+	farm:SetMode(mode)
+end
+
+function Cycle:SetEnabled(enabled)
+	self.Enabled = enabled
+	if not enabled and self._savedMode then
+		local farm = self.App:Get("farm")
+		if farm then
+			farm:SetMode(self._savedMode[1])
+		end
+		self._savedMode = nil
+	end
+	self._joiningSince = nil
 end
 
 function Cycle:_loop()

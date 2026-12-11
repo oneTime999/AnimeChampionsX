@@ -1,6 +1,15 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.3",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas Cycle leaves only after the chests and the webhook report, never during them",
+			"Christmas Cycle gives the farm mode back when turned off, and farms for a while if the event can't be joined",
+			"Webhook: the outcome and session count always follow the server's final result",
+		},
+	},
+	{
 		Version = "2.23.2",
 		Date = "Dec 11, 2026",
 		Changes = {

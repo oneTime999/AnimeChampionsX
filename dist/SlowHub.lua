@@ -105,6 +105,15 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.3",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas Cycle leaves only after the chests and the webhook report, never during them",
+			"Christmas Cycle gives the farm mode back when turned off, and farms for a while if the event can't be joined",
+			"Webhook: the outcome and session count always follow the server's final result",
+		},
+	},
+	{
 		Version = "2.23.2",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -493,7 +502,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.23.2",
+	Version = "2.23.3",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -848,8 +857,10 @@ local Cycle = {
 }
 
 local LOADER = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/oneTime999/AnimeChampionsX/main/main.lua"))()'
-local LEAVE_GRACE = 15
+local LEAVE_GRACE = 5
 local TRAVEL_RETRY = 30
+local JOIN_GIVE_UP = 180
+local JOIN_PAUSE = 1800
 
 local function queueScript()
 	local queue = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
@@ -877,9 +888,11 @@ function Cycle.ChristmasLeft()
 	return limit - used
 end
 
+-- Leaves only after the chests are done (replay phase) and the webhook report was sent
 function Cycle:_raidStep()
 	local raids = self.App:Get("raids")
-	if not raids or not raids:IsChristmas() or raids.MatchState == "fighting" then
+	local webhook = self.App:Get("webhook")
+	if not raids or not raids:IsChristmas() or raids.MatchState ~= "retry" or (webhook and webhook.HasPending) then
 		self._endedSince = nil
 		return
 	end
@@ -903,16 +916,26 @@ function Cycle:_lobbyStep()
 		return
 	end
 
-	if left > 0 then
-		if farm then
-			farm:SetMode(nil)
+	local now = os.clock()
+	if left > 0 and now >= (self._joinBlockedUntil or 0) then
+		self._joiningSince = self._joiningSince or now
+		-- still in the lobby after a few minutes of joining (event over?): farm for a while
+		if now - self._joiningSince >= JOIN_GIVE_UP then
+			Log.Add("Could not join the Christmas raid, farming for 30 min")
+			self._joinBlockedUntil = now + JOIN_PAUSE
+			self._joiningSince = nil
+		else
+			self:_setFarm(nil)
+			-- joins by itself: the Auto Join settings in the Raids tab are never touched
+			if join and now - (self._joinAt or -math.huge) >= join.Config.Interval then
+				self._joinAt = now
+				pcall(join.Join, join, "christmas", join.Config.Tier)
+			end
+			return
 		end
-		-- joins by itself: the Auto Join settings in the Raids tab are never touched
-		if join and os.clock() - (self._joinAt or -math.huge) >= join.Config.Interval then
-			self._joinAt = os.clock()
-			pcall(join.Join, join, "christmas", join.Config.Tier)
-		end
-		return
+	end
+	if left <= 0 then
+		self._joiningSince = nil
 	end
 
 	local world = Services.LocalPlayer:GetAttribute("OverworldWorldId")
@@ -922,8 +945,32 @@ function Cycle:_lobbyStep()
 		Remotes.Invoke("Overworld_Travel", self.World)
 	end
 	if farm then
-		farm:SetMode(next(farm.Config.Selected) and "selected" or "nearest")
+		self:_setFarm(next(farm.Config.Selected) and "selected" or "nearest")
 	end
+end
+
+-- Farm mode changes made by the cycle are undone when the cycle is turned off
+function Cycle:_setFarm(mode)
+	local farm = self.App:Get("farm")
+	if not farm then
+		return
+	end
+	if self._savedMode == nil then
+		self._savedMode = { farm.Config.Mode }
+	end
+	farm:SetMode(mode)
+end
+
+function Cycle:SetEnabled(enabled)
+	self.Enabled = enabled
+	if not enabled and self._savedMode then
+		local farm = self.App:Get("farm")
+		if farm then
+			farm:SetMode(self._savedMode[1])
+		end
+		self._savedMode = nil
+	end
+	self._joiningSince = nil
 end
 
 function Cycle:_loop()
@@ -3905,6 +3952,7 @@ local Webhook = {
 	Name = "Webhook",
 	Config = Import("src/features/webhook/Config"),
 	Session = { Wins = 0, Losses = 0 },
+	HasPending = false,
 	_running = false,
 }
 
@@ -4165,8 +4213,14 @@ function Webhook:BuildMatch(pending)
 		duration = pending.EndedAt - pending.StartedAt
 	end
 
+	-- the server's final word on the run wins over the first signal seen
+	local outcome = RaidEvents.ParseOutcome(snapshot.status) or pending.Outcome
+	if pending.RunId and pending.RunId == RaidEvents.RunId and RaidEvents.Outcome then
+		outcome = RaidEvents.Outcome
+	end
+
 	return {
-		Outcome = pending.Outcome,
+		Outcome = outcome,
 		Map = map,
 		Duration = duration,
 		WinsLeft = Webhook.WinsLeft(),
@@ -4180,6 +4234,11 @@ end
 
 function Webhook:SendMatch(pending)
 	local match = self:BuildMatch(pending)
+	if match.Outcome == "VICTORY" then
+		self.Session.Wins += 1
+	else
+		self.Session.Losses += 1
+	end
 	local names = {}
 	for _, reward in ipairs(match.Rewards) do
 		table.insert(names, reward.Name .. " " .. reward.Amount)
@@ -4231,23 +4290,14 @@ function Webhook:_raidLoop()
 					EndedAt = RaidEvents.EndedAt,
 					StartedAt = RaidEvents.RunStartedAt > -math.huge and RaidEvents.RunStartedAt or nil,
 				}
-				if pending.Outcome == "VICTORY" then
-					self.Session.Wins += 1
-				else
-					self.Session.Losses += 1
-				end
 			end
 		end
 
 		-- an end that the server later contradicted (run still ongoing): forget it
 		if pending and not RaidEvents.Outcome and RaidEvents.EndedAt < pending.EndedAt and RaidEvents.RunStartedAt <= pending.EndedAt then
-			if pending.Outcome == "VICTORY" then
-				self.Session.Wins -= 1
-			else
-				self.Session.Losses -= 1
-			end
 			pending = nil
 		end
+		self.HasPending = pending ~= nil
 
 		if pending then
 			if not pending.RunId and RaidEvents.RunStartedAt <= pending.EndedAt then
@@ -5276,6 +5326,9 @@ function handlers.MatchResults_Snapshot(data)
 	if outcome then
 		if RaidEvents.Guessed then
 			RaidEvents.Guessed = false
+			if RaidEvents.Outcome ~= outcome then
+				RaidEvents.Outcome = nil
+			end
 			if RaidEvents.RunId then
 				finished[RaidEvents.RunId] = true
 			end
@@ -5293,6 +5346,9 @@ function handlers.MatchResults_Snapshot(data)
 end
 
 function handlers.MatchResults_OutcomeBanner(outcome)
+	if RaidEvents.Guessed and RaidEvents.Outcome ~= RaidEvents.ParseOutcome(outcome) then
+		RaidEvents.Outcome = nil
+	end
 	RaidEvents.Guessed = false
 	RaidEvents.MarkEnded(RaidEvents.ParseOutcome(outcome), "banner " .. tostring(outcome))
 end
@@ -5782,7 +5838,7 @@ function ChristmasTab:Build(win, app)
 		end)
 		section:AddToggle("Cycle_Enabled", { Title = "Christmas Cycle", Default = false })
 			:OnChanged(function(value)
-				cycle.Enabled = value
+				cycle:SetEnabled(value)
 			end)
 	end
 end
