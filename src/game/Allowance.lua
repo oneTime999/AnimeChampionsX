@@ -8,6 +8,8 @@ local PlayerData = Import("src/game/PlayerData")
 local Allowance = {}
 
 local EVENT_LIMITS = { christmas = 25 }
+-- event days start at 08:00 UTC (05:00 in Brasília), as the results screen countdown shows
+local EVENT_DAY_OFFSET = 8 * 3600
 local HOURLY_LIMIT = 15
 
 -- used, limit, seconds until refill; mapId is the activity's map ("christmas", "curse_city", ...)
@@ -18,19 +20,19 @@ function Allowance.Get(mapId)
 	end
 	local now = Services.Workspace:GetServerTimeNow()
 	local eventLimit = mapId and EVENT_LIMITS[mapId]
-	local entry, span, limit
+	local entry, span, limit, offset
 	if eventLimit then
 		local base = type(data.RaidBaseAllowances) == "table" and data.RaidBaseAllowances or {}
-		entry, span, limit = base[mapId], 86400, eventLimit
+		entry, span, limit, offset = base[mapId], 86400, eventLimit, EVENT_DAY_OFFSET
 	else
-		entry, span, limit = data.RaidAllowance, 3600, HOURLY_LIMIT
+		entry, span, limit, offset = data.RaidAllowance, 3600, HOURLY_LIMIT, 0
 	end
-	local current = math.floor(now / span)
+	local current = math.floor((now - offset) / span)
 	local used = 0
 	if type(entry) == "table" and (tonumber(entry.period) or -1) >= current then
 		used = tonumber(entry.used) or 0
 	end
-	return used, limit, (current + 1) * span - now
+	return used, limit, (current + 1) * span + offset - now
 end
 
 function Allowance.MapOf(activityId)

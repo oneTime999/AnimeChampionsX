@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.6",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas limit refills at 05:00 (Brasília), not 21:00: the Cycle no longer rejoins a full raid at 21:00",
+		},
+	},
+	{
 		Version = "2.23.5",
 		Date = "Dec 11, 2026",
 		Changes = {
