@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.24.1",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas raid: ice crystals and other mobs are attacked before the boss",
+			"The team leaves the boss as soon as a crystal spawns and returns when they are dead",
+		},
+	},
+	{
 		Version = "2.24.0",
 		Date = "Dec 11, 2026",
 		Changes = {
