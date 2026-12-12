@@ -288,8 +288,11 @@ function Reroll:_runStat(token)
 		if PlayerData.Item("stat_reroll") < 1 then
 			return string.format("Out of Stat Rerolls after %d rerolls", rolls)
 		end
-		if not cfg.StatUseLocks or #locks > PlayerData.Item("stat_lock") then
+		if not cfg.StatUseLocks then
 			locks = {}
+		elseif #locks > PlayerData.Item("stat_lock") then
+			-- rerolling without the locks would throw away the stats that already reached the grade
+			return string.format("Out of Stat Locks after %d rerolls (%d needed)", rolls, #locks)
 		end
 
 		self.Status = string.format("Rerolling (%d done): %s", rolls, Reroll.DescribeStats(champion))

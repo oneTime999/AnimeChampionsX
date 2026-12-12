@@ -21,18 +21,24 @@ local function getService()
 	return service
 end
 
+-- nil until the store has the player's save: right after joining a server the store can still
+-- be empty, which would read as 0 raids used and no champions owned
 function PlayerData.Get()
 	local svc = getService()
 	if not svc then
 		return nil
 	end
-	local ok, data = pcall(function()
-		return svc.GetStore()._observable._table
+	local ok, data, loaded, destroyed = pcall(function()
+		local store = svc.GetStore()
+		return store._observable._table, store._loaded, store._destroyed
 	end)
-	if ok and type(data) == "table" then
-		return data
+	if not ok or type(data) ~= "table" or destroyed == true then
+		return nil
 	end
-	return nil
+	if loaded == false and not (type(data.Champions) == "table" and next(data.Champions)) then
+		return nil
+	end
+	return data
 end
 
 function PlayerData.Item(id)

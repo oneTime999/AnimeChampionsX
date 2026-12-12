@@ -1,7 +1,6 @@
 local SettingsTab = {}
 
 function SettingsTab:Build(win, app, Fluent)
-	local folder = app.Import("src/core/Info").Name
 	local tab = win:AddTab({ Title = "Settings", Icon = "settings" })
 
 	local InterfaceManager = Fluent.InterfaceManager

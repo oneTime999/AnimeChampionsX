@@ -21,10 +21,15 @@ function DismantleTab:Build(win, app)
 			end
 		end)
 	end
+	-- the game's settings are only changed while the toggle is on, or when it is turned off
+	-- after being on: loading the script with the toggle off leaves them as they are
 	section:AddToggle("Dismantle_Auto", { Title = "Auto Dismantle", Default = false })
 		:OnChanged(function(value)
+			local wasEnabled = dismantle.Enabled
 			dismantle.Enabled = value
-			task.spawn(dismantle.Apply, dismantle)
+			if value or wasEnabled then
+				task.spawn(dismantle.Apply, dismantle)
+			end
 		end)
 end
 

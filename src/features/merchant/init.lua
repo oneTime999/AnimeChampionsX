@@ -74,16 +74,18 @@ local function weeklyLeft(data, merchantId, offer)
 	return math.max(0, limit - used)
 end
 
--- Sends one purchase and waits for the currency to drop; walks to the Market once if refused
-function Merchant:_purchase(merchantId, currency, index, quantity)
+-- Sends one purchase and waits for the currency to drop or the item to arrive (gold can go up
+-- from drops at the same time); walks to the Market once if refused
+function Merchant:_purchase(merchantId, currency, index, quantity, itemId)
 	local key = merchantId .. ":" .. index
 	for attempt = 1, 2 do
 		local before = PlayerData.Item(currency)
+		local itemsBefore = itemId and PlayerData.Item(itemId) or nil
 		Log.Add("Buying %s #%d x%d", merchantId, index, quantity)
 		Remotes.Invoke("PurchaseMerchantOffer", merchantId, index, quantity)
 		local deadline = os.clock() + self.Config.ResultTimeout
 		while os.clock() < deadline do
-			if PlayerData.Item(currency) < before then
+			if PlayerData.Item(currency) < before or (itemsBefore and PlayerData.Item(itemId) > itemsBefore) then
 				return true
 			end
 			task.wait()
@@ -120,7 +122,7 @@ function Merchant:_buyFrom(data, entry)
 		if price and price > 0 and selected[tostring(offer.itemId)] and (blocked[entry.Id .. ":" .. index] or 0) <= os.clock() then
 			local left = weeklyLeft(data, entry.Id, offer)
 			if left > 0 then
-				table.insert(wanted, { Index = index, Price = price, Left = left })
+				table.insert(wanted, { Index = index, Price = price, Left = left, ItemId = tostring(offer.itemId) })
 			end
 		end
 	end
@@ -137,7 +139,7 @@ function Merchant:_buyFrom(data, entry)
 		end
 		local quantity = math.min(amount, math.floor(budget / offer.Price), offer.Left)
 		if quantity >= 1 then
-			if self:_purchase(entry.Id, currency, offer.Index, quantity) then
+			if self:_purchase(entry.Id, currency, offer.Index, quantity, offer.ItemId) then
 				budget -= quantity * offer.Price
 			end
 		end

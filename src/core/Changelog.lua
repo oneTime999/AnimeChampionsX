@@ -1,6 +1,22 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.25.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas boss: a crystal right next to the boss is still attacked first, and a crystal that spawns while another mob is engaged takes priority",
+			"Fixed: loading the script reset the game's own Auto Dismantle settings to None",
+			"Fixed: the Updated notice showed on every load",
+			"Stat Reroll stops when Stat Locks run out instead of rerolling the stats that already reached the grade",
+			"Tower: turning off Auto Claim Floor Rewards now works even with the chest toggles on",
+			"Webhook: the raid report goes out about 10s after the summary stops changing, so the Christmas Cycle returns to the lobby sooner at 25/25",
+			"Webhook: no @everyone for an Ice Admiral you already had when the save loads late",
+			"Status updates keep their 10 min timer between servers",
+			"Raid limits and keys are read only after the save has loaded; keys come from the save instead of the inventory screen",
+			"Merchants: a purchase also counts as done when the item arrives (gold drops no longer block an offer for an hour)",
+		},
+	},
+	{
 		Version = "2.24.1",
 		Date = "Dec 11, 2026",
 		Changes = {

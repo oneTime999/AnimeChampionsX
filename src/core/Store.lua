@@ -18,14 +18,21 @@ local OLD_FOLDERS = { "interface", "interface_v2", "configs" }
 
 local meta = {}
 local dirty = false
+local saved = nil
 
 local function canUseFiles()
 	return type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
 end
 
-function Store.Load()
+-- The file is read once, on first use: meta values (last version, last status time) are
+-- needed by the features before the interface applies the saved options
+local function readFile()
+	if saved then
+		return saved
+	end
+	saved = {}
 	if not canUseFiles() then
-		return {}
+		return saved
 	end
 	local ok, data = pcall(function()
 		if not isfile(FILE) then
@@ -38,14 +45,21 @@ function Store.Load()
 		meta = data[META_KEY]
 	end
 	data[META_KEY] = nil
-	return data
+	saved = data
+	return saved
+end
+
+function Store.Load()
+	return readFile()
 end
 
 function Store.GetMeta(key)
+	readFile()
 	return meta[key]
 end
 
 function Store.SetMeta(key, value)
+	readFile()
 	meta[key] = value
 	dirty = true
 end

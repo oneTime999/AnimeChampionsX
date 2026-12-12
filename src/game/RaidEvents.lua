@@ -36,20 +36,51 @@ local popupCount = 0
 local snapshotOrder = {}
 local MAX_SNAPSHOTS = 6
 
+-- What the results screen shows of a run; the server repeats the same snapshot every few
+-- seconds, so only a different summary counts as a change
+local function summarySignature(data)
+	local parts = { tostring(data.status), tostring(data.chestWaiting), tostring(data.rewardNote), tostring(data.clearTimeSeconds) }
+	if type(data.rewards) == "table" then
+		local rewards = {}
+		for _, reward in pairs(data.rewards) do
+			if type(reward) == "table" then
+				table.insert(rewards, tostring(reward.itemId or reward.characterId or reward.kind) .. "=" .. tostring(reward.amount))
+			end
+		end
+		table.sort(rewards)
+		table.insert(parts, table.concat(rewards, ","))
+	end
+	if type(data.stats) == "table" then
+		for _, key in ipairs({ "damageDealt", "damageTaken", "healingDone", "enemiesDefeated" }) do
+			table.insert(parts, tostring(data.stats[key]))
+		end
+	end
+	return table.concat(parts, "|")
+end
+
 -- Latest snapshot of each recent run: the run summary shown on the results screen
--- (rewards incl. chests, stats, clearTimeSeconds, rewardNote, members/champions)
+-- (rewards incl. chests, stats, clearTimeSeconds, rewardNote, members/champions).
+-- At is the last time the summary changed.
 local function storeSnapshot(runId, data)
 	if not runId then
 		return
 	end
-	if not RaidEvents.Snapshots[runId] then
+	local signature = summarySignature(data)
+	local previous = RaidEvents.Snapshots[runId]
+	if previous then
+		previous.Data = data
+		if previous.Signature == signature then
+			return
+		end
+	else
 		table.insert(snapshotOrder, runId)
 		if #snapshotOrder > MAX_SNAPSHOTS then
 			RaidEvents.Snapshots[table.remove(snapshotOrder, 1)] = nil
 		end
 	end
-	RaidEvents.Snapshots[runId] = { Data = data, At = os.clock() }
+	RaidEvents.Snapshots[runId] = { Data = data, At = os.clock(), Signature = signature }
 end
+
 local initialized = false
 
 local function describe(...)
@@ -93,9 +124,8 @@ function RaidEvents.IsRaid()
 	return string.find(string.lower(RaidEvents.GamemodeId), "raid", 1, true) ~= nil
 end
 
--- force: used by the fallbacks, ends the run even if an older end is still stored
--- force: used by the fallbacks (guesses from the map/UI). A guessed end is dropped as soon as
--- the server says the run is still ongoing.
+-- force: used by the fallbacks (guesses from the map/UI), ends the run even if an older end is
+-- still stored. A guessed end is dropped as soon as the server says the run is still ongoing.
 function RaidEvents.MarkEnded(outcome, source, force)
 	if not outcome or (RaidEvents.Outcome and not force) then
 		return false

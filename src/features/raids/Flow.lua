@@ -70,7 +70,6 @@ function Flow.Run(raids)
 			NormalTries = 0,
 			ChestOpened = false,
 			ChestAt = nil,
-			HasKey = nil,
 			Cleared = false,
 			RefusedLogged = false,
 			LimitLogged = false,
@@ -104,12 +103,10 @@ function Flow.Run(raids)
 			return now - run.At < cfg.ChestAppearWait
 		end
 		if cfg.AutoBigChest and not run.RareDone then
-			if run.HasKey == nil then
-				run.HasKey = (Chest.RaidKeys(cfg) or 1) > 0
-			end
+			-- waited for even without a key: it can be the daily free chest (Chest.CanOpen decides)
 			local since = run.NormalDoneAt or run.At
 			local wait = cfg.AutoChest and cfg.RareChestWait or cfg.ChestAppearWait
-			return run.HasKey and now - since < wait
+			return now - since < wait
 		end
 		return false
 	end

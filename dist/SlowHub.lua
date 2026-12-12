@@ -105,6 +105,22 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.25.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas boss: a crystal right next to the boss is still attacked first, and a crystal that spawns while another mob is engaged takes priority",
+			"Fixed: loading the script reset the game's own Auto Dismantle settings to None",
+			"Fixed: the Updated notice showed on every load",
+			"Stat Reroll stops when Stat Locks run out instead of rerolling the stats that already reached the grade",
+			"Tower: turning off Auto Claim Floor Rewards now works even with the chest toggles on",
+			"Webhook: the raid report goes out about 10s after the summary stops changing, so the Christmas Cycle returns to the lobby sooner at 25/25",
+			"Webhook: no @everyone for an Ice Admiral you already had when the save loads late",
+			"Status updates keep their 10 min timer between servers",
+			"Raid limits and keys are read only after the save has loaded; keys come from the save instead of the inventory screen",
+			"Merchants: a purchase also counts as done when the item arrives (gold drops no longer block an offer for an hour)",
+		},
+	},
+	{
 		Version = "2.24.1",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -539,7 +555,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.24.1",
+	Version = "2.25.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -718,14 +734,21 @@ local OLD_FOLDERS = { "interface", "interface_v2", "configs" }
 
 local meta = {}
 local dirty = false
+local saved = nil
 
 local function canUseFiles()
 	return type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
 end
 
-function Store.Load()
+-- The file is read once, on first use: meta values (last version, last status time) are
+-- needed by the features before the interface applies the saved options
+local function readFile()
+	if saved then
+		return saved
+	end
+	saved = {}
 	if not canUseFiles() then
-		return {}
+		return saved
 	end
 	local ok, data = pcall(function()
 		if not isfile(FILE) then
@@ -738,14 +761,21 @@ function Store.Load()
 		meta = data[META_KEY]
 	end
 	data[META_KEY] = nil
-	return data
+	saved = data
+	return saved
+end
+
+function Store.Load()
+	return readFile()
 end
 
 function Store.GetMeta(key)
+	readFile()
 	return meta[key]
 end
 
 function Store.SetMeta(key, value)
+	readFile()
 	meta[key] = value
 	dirty = true
 end
@@ -1341,16 +1371,18 @@ local function weeklyLeft(data, merchantId, offer)
 	return math.max(0, limit - used)
 end
 
--- Sends one purchase and waits for the currency to drop; walks to the Market once if refused
-function Merchant:_purchase(merchantId, currency, index, quantity)
+-- Sends one purchase and waits for the currency to drop or the item to arrive (gold can go up
+-- from drops at the same time); walks to the Market once if refused
+function Merchant:_purchase(merchantId, currency, index, quantity, itemId)
 	local key = merchantId .. ":" .. index
 	for attempt = 1, 2 do
 		local before = PlayerData.Item(currency)
+		local itemsBefore = itemId and PlayerData.Item(itemId) or nil
 		Log.Add("Buying %s #%d x%d", merchantId, index, quantity)
 		Remotes.Invoke("PurchaseMerchantOffer", merchantId, index, quantity)
 		local deadline = os.clock() + self.Config.ResultTimeout
 		while os.clock() < deadline do
-			if PlayerData.Item(currency) < before then
+			if PlayerData.Item(currency) < before or (itemsBefore and PlayerData.Item(itemId) > itemsBefore) then
 				return true
 			end
 			task.wait()
@@ -1387,7 +1419,7 @@ function Merchant:_buyFrom(data, entry)
 		if price and price > 0 and selected[tostring(offer.itemId)] and (blocked[entry.Id .. ":" .. index] or 0) <= os.clock() then
 			local left = weeklyLeft(data, entry.Id, offer)
 			if left > 0 then
-				table.insert(wanted, { Index = index, Price = price, Left = left })
+				table.insert(wanted, { Index = index, Price = price, Left = left, ItemId = tostring(offer.itemId) })
 			end
 		end
 	end
@@ -1404,7 +1436,7 @@ function Merchant:_buyFrom(data, entry)
 		end
 		local quantity = math.min(amount, math.floor(budget / offer.Price), offer.Left)
 		if quantity >= 1 then
-			if self:_purchase(entry.Id, currency, offer.Index, quantity) then
+			if self:_purchase(entry.Id, currency, offer.Index, quantity, offer.ItemId) then
 				budget -= quantity * offer.Price
 			end
 		end
@@ -1807,6 +1839,7 @@ local Prompts = Import("src/game/Prompts")
 local RewardsPopup = Import("src/game/RewardsPopup")
 local RaidEvents = Import("src/game/RaidEvents")
 local Inventory = Import("src/game/Inventory")
+local PlayerData = Import("src/game/PlayerData")
 local Log = Import("src/core/Log")
 
 -- End-of-raid chests live in workspace.Maps.<map>, e.g. Maps.primary.World1Chest / World1ChestRare.
@@ -1889,8 +1922,18 @@ function Chest.FindNew(cfg, handled)
 	return normal, rare
 end
 
--- number of keys, or nil when the inventory could not be read
+-- number of keys (from the player data, or the inventory screen), or nil when neither can be read
 function Chest.RaidKeys(cfg, keyId)
+	if PlayerData.Get() then
+		if keyId then
+			return PlayerData.Item(keyId)
+		end
+		local total = 0
+		for _, id in ipairs(cfg.RaidKeyIds) do
+			total += PlayerData.Item(id)
+		end
+		return total
+	end
 	local ok, items, status = pcall(Inventory.GetItems)
 	if not ok or status ~= "ok" then
 		return nil
@@ -2015,8 +2058,8 @@ local Orders = Import("src/game/Orders")
 
 local Combat = {}
 
--- The Christmas boss stays immortal while its ice crystals are alive,
--- so every other enemy is killed before the boss is engaged again.
+-- The Christmas boss stays immortal while its ice crystals are alive, so during the boss
+-- fight the crystals are killed first, then the other mobs, and the boss last.
 local BOSS_MODEL_NAMES = { winter_boss = true }
 local BOSS_MATCH_RADIUS = 30
 local CRYSTAL_MATCH_RADIUS = 15
@@ -2061,71 +2104,96 @@ local function activeEnemies()
 	return list
 end
 
-local function nearAny(pos, points, radius)
-	for _, point in ipairs(points) do
-		if (point - pos).Magnitude <= radius then
-			return true
+local function nearestPack(enemies, pos, radius)
+	local best, bestDist = nil, radius
+	for _, enemy in ipairs(enemies) do
+		local dist = (enemy.Pos - pos).Magnitude
+		if dist <= bestDist then
+			best, bestDist = enemy, dist
 		end
 	end
-	return false
+	return best
 end
 
-local function isBossPack(enemy, boss)
-	if boss and boss.Pos and (enemy.Pos - boss.Pos).Magnitude <= BOSS_MATCH_RADIUS then
-		return true
-	end
+local function nameHas(enemy, word)
 	local name = Packs.GetName(enemy.Id, enemy.Data)
-	return name ~= nil and string.find(string.lower(name), "boss", 1, true) ~= nil
+	return name ~= nil and string.find(string.lower(name), word, 1, true) ~= nil
+end
+
+-- Ranks every enemy: 1 crystal, 2 other mob, 3 boss. Each model is matched to the pack
+-- closest to it, so a crystal standing near the boss is never taken for the boss.
+local function classify(boss, crystals, enemies)
+	local bossPack = boss.Pos and nearestPack(enemies, boss.Pos, BOSS_MATCH_RADIUS) or nil
+	if not bossPack then
+		for _, enemy in ipairs(enemies) do
+			if nameHas(enemy, "boss") then
+				bossPack = enemy
+				break
+			end
+		end
+	end
+	for _, enemy in ipairs(enemies) do
+		enemy.Rank = enemy == bossPack and 3 or 2
+	end
+	for _, pos in ipairs(crystals) do
+		local pack = nearestPack(enemies, pos, CRYSTAL_MATCH_RADIUS)
+		if pack and pack ~= bossPack then
+			pack.Rank = 1
+		end
+	end
+	for _, enemy in ipairs(enemies) do
+		if enemy.Rank == 2 and nameHas(enemy, "crystal") then
+			enemy.Rank = 1
+		end
+	end
 end
 
 local function usesPriority(raids, boss)
 	return boss ~= nil and (raids:IsChristmas() or BOSS_MODEL_NAMES[boss.Name] == true)
 end
 
--- Returns the pack to attack, its position and whether it is the boss.
-local function pickTarget(raids)
+-- Enemies ranked for the boss fight, or nil outside it
+local function rankedEnemies(raids)
 	local boss, crystals = scanModels()
 	if not usesPriority(raids, boss) then
-		local packId, pos = Packs.FindNearestEnemy()
-		return packId, pos, false
+		return nil
 	end
-
-	local origin = Character.GetPosition()
-	local bestId, bestPos, bestRank, bestDist
-	local bossId, bossPos
-	for _, enemy in ipairs(activeEnemies()) do
-		if isBossPack(enemy, boss) then
-			bossId, bossPos = enemy.Id, enemy.Pos
-		else
-			local rank = 2
-			local name = Packs.GetName(enemy.Id, enemy.Data)
-			if nearAny(enemy.Pos, crystals, CRYSTAL_MATCH_RADIUS) or (name and string.find(string.lower(name), "crystal", 1, true)) then
-				rank = 1
-			end
-			local dist = origin and (enemy.Pos - origin).Magnitude or 0
-			if not bestId or rank < bestRank or (rank == bestRank and dist < bestDist) then
-				bestId, bestPos, bestRank, bestDist = enemy.Id, enemy.Pos, rank, dist
-			end
-		end
-	end
-
-	if bestId then
-		return bestId, bestPos, false
-	end
-	return bossId, bossPos, bossId ~= nil
+	local enemies = activeEnemies()
+	classify(boss, crystals, enemies)
+	return enemies
 end
 
-local function hasPriorityTarget(raids)
-	local boss = scanModels()
-	if not usesPriority(raids, boss) then
-		return false
+-- Returns the pack to attack, its position and its rank (nil outside the boss fight)
+local function pickTarget(raids)
+	local enemies = rankedEnemies(raids)
+	if not enemies then
+		local packId, pos = Packs.FindNearestEnemy()
+		return packId, pos, nil
 	end
-	for _, enemy in ipairs(activeEnemies()) do
-		if not isBossPack(enemy, boss) then
-			return true
+	local origin = Character.GetPosition()
+	local best, bestDist
+	for _, enemy in ipairs(enemies) do
+		local dist = origin and (enemy.Pos - origin).Magnitude or 0
+		if not best or enemy.Rank < best.Rank or (enemy.Rank == best.Rank and dist < bestDist) then
+			best, bestDist = enemy, dist
 		end
 	end
-	return false
+	if best then
+		return best.Id, best.Pos, best.Rank
+	end
+	return nil, nil, nil
+end
+
+-- Best rank among the enemies alive right now (nil outside the boss fight)
+local function bestRank(raids)
+	local enemies = rankedEnemies(raids)
+	local rank = nil
+	for _, enemy in ipairs(enemies or {}) do
+		if not rank or enemy.Rank < rank then
+			rank = enemy.Rank
+		end
+	end
+	return rank
 end
 
 function Combat.Run(raids)
@@ -2137,7 +2205,7 @@ function Combat.Run(raids)
 			continue
 		end
 
-		local packId, pos, isBoss = pickTarget(raids)
+		local packId, pos, rank = pickTarget(raids)
 		if not packId then
 			task.wait(0.6)
 			continue
@@ -2148,9 +2216,11 @@ function Combat.Run(raids)
 
 		local lastCheck = os.clock()
 		while cfg.AutoFarm and not raids.Busy and raids:IsRunning() and raids:IsValidPlace() and Packs.IsActive(packId) do
-			if isBoss and os.clock() - lastCheck >= PRIORITY_CHECK_INTERVAL then
+			-- a crystal (or another mob) appeared while a lower priority target is engaged
+			if rank and rank > 1 and os.clock() - lastCheck >= PRIORITY_CHECK_INTERVAL then
 				lastCheck = os.clock()
-				if hasPriorityTarget(raids) then
+				local available = bestRank(raids)
+				if available and available < rank then
 					break
 				end
 			end
@@ -2266,7 +2336,12 @@ function Dismiss.Run(raids)
 			openSince, lastClick, clicks = nil, 0, 0
 		end
 
-		local wanted = MatchUI.IsTower() and cfg.AutoTowerClaim or (cfg.AutoChest or cfg.AutoBigChest)
+		local wanted
+		if MatchUI.IsTower() then
+			wanted = cfg.AutoTowerClaim
+		else
+			wanted = cfg.AutoChest or cfg.AutoBigChest
+		end
 		if wanted and raids:IsValidPlace() and RewardsPopup.IsOpen() then
 			local now = os.clock()
 			openSince = openSince or now
@@ -2358,7 +2433,6 @@ function Flow.Run(raids)
 			NormalTries = 0,
 			ChestOpened = false,
 			ChestAt = nil,
-			HasKey = nil,
 			Cleared = false,
 			RefusedLogged = false,
 			LimitLogged = false,
@@ -2392,12 +2466,10 @@ function Flow.Run(raids)
 			return now - run.At < cfg.ChestAppearWait
 		end
 		if cfg.AutoBigChest and not run.RareDone then
-			if run.HasKey == nil then
-				run.HasKey = (Chest.RaidKeys(cfg) or 1) > 0
-			end
+			-- waited for even without a key: it can be the daily free chest (Chest.CanOpen decides)
 			local since = run.NormalDoneAt or run.At
 			local wait = cfg.AutoChest and cfg.RareChestWait or cfg.ChestAppearWait
-			return run.HasKey and now - since < wait
+			return now - since < wait
 		end
 		return false
 	end
@@ -3125,8 +3197,11 @@ function Reroll:_runStat(token)
 		if PlayerData.Item("stat_reroll") < 1 then
 			return string.format("Out of Stat Rerolls after %d rerolls", rolls)
 		end
-		if not cfg.StatUseLocks or #locks > PlayerData.Item("stat_lock") then
+		if not cfg.StatUseLocks then
 			locks = {}
+		elseif #locks > PlayerData.Item("stat_lock") then
+			-- rerolling without the locks would throw away the stats that already reached the grade
+			return string.format("Out of Stat Locks after %d rerolls (%d needed)", rolls, #locks)
 		end
 
 		self.Status = string.format("Rerolling (%d done): %s", rolls, Reroll.DescribeStats(champion))
@@ -4453,10 +4528,15 @@ function Webhook:_isFinal(pending)
 	end
 	local raids = self.App:Get("raids")
 	if raids and raids.ChestPending then
+		pending.ChestAt = now
 		return false
 	end
 	local entry = pending.RunId and RaidEvents.Snapshots[pending.RunId] or nil
-	local lastChange = entry and entry.At or pending.EndedAt
+	-- the server still waits for a chest to be opened: its rewards are not in the summary yet
+	if entry and type(entry.Data) == "table" and entry.Data.chestWaiting == true then
+		return false
+	end
+	local lastChange = math.max(entry and entry.At or pending.EndedAt, pending.ChestAt or -math.huge)
 	return now - pending.EndedAt >= MIN_WAIT and now - lastChange >= QUIET_TIME
 end
 
@@ -4512,7 +4592,8 @@ function Webhook:_watchChampions()
 	while self.App.Running do
 		local data = PlayerData.Get()
 		local champions = data and type(data.Champions) == "table" and data.Champions or nil
-		if champions then
+		-- an empty list is a save that has not loaded yet, never the baseline
+		if champions and next(champions) then
 			local current, counts = {}, {}
 			for uid, champion in pairs(champions) do
 				local id = type(champion) == "table" and string.lower(tostring(champion.id)) or ""
@@ -5289,18 +5370,24 @@ local function getService()
 	return service
 end
 
+-- nil until the store has the player's save: right after joining a server the store can still
+-- be empty, which would read as 0 raids used and no champions owned
 function PlayerData.Get()
 	local svc = getService()
 	if not svc then
 		return nil
 	end
-	local ok, data = pcall(function()
-		return svc.GetStore()._observable._table
+	local ok, data, loaded, destroyed = pcall(function()
+		local store = svc.GetStore()
+		return store._observable._table, store._loaded, store._destroyed
 	end)
-	if ok and type(data) == "table" then
-		return data
+	if not ok or type(data) ~= "table" or destroyed == true then
+		return nil
 	end
-	return nil
+	if loaded == false and not (type(data.Champions) == "table" and next(data.Champions)) then
+		return nil
+	end
+	return data
 end
 
 function PlayerData.Item(id)
@@ -5439,20 +5526,51 @@ local popupCount = 0
 local snapshotOrder = {}
 local MAX_SNAPSHOTS = 6
 
+-- What the results screen shows of a run; the server repeats the same snapshot every few
+-- seconds, so only a different summary counts as a change
+local function summarySignature(data)
+	local parts = { tostring(data.status), tostring(data.chestWaiting), tostring(data.rewardNote), tostring(data.clearTimeSeconds) }
+	if type(data.rewards) == "table" then
+		local rewards = {}
+		for _, reward in pairs(data.rewards) do
+			if type(reward) == "table" then
+				table.insert(rewards, tostring(reward.itemId or reward.characterId or reward.kind) .. "=" .. tostring(reward.amount))
+			end
+		end
+		table.sort(rewards)
+		table.insert(parts, table.concat(rewards, ","))
+	end
+	if type(data.stats) == "table" then
+		for _, key in ipairs({ "damageDealt", "damageTaken", "healingDone", "enemiesDefeated" }) do
+			table.insert(parts, tostring(data.stats[key]))
+		end
+	end
+	return table.concat(parts, "|")
+end
+
 -- Latest snapshot of each recent run: the run summary shown on the results screen
--- (rewards incl. chests, stats, clearTimeSeconds, rewardNote, members/champions)
+-- (rewards incl. chests, stats, clearTimeSeconds, rewardNote, members/champions).
+-- At is the last time the summary changed.
 local function storeSnapshot(runId, data)
 	if not runId then
 		return
 	end
-	if not RaidEvents.Snapshots[runId] then
+	local signature = summarySignature(data)
+	local previous = RaidEvents.Snapshots[runId]
+	if previous then
+		previous.Data = data
+		if previous.Signature == signature then
+			return
+		end
+	else
 		table.insert(snapshotOrder, runId)
 		if #snapshotOrder > MAX_SNAPSHOTS then
 			RaidEvents.Snapshots[table.remove(snapshotOrder, 1)] = nil
 		end
 	end
-	RaidEvents.Snapshots[runId] = { Data = data, At = os.clock() }
+	RaidEvents.Snapshots[runId] = { Data = data, At = os.clock(), Signature = signature }
 end
+
 local initialized = false
 
 local function describe(...)
@@ -5496,9 +5614,8 @@ function RaidEvents.IsRaid()
 	return string.find(string.lower(RaidEvents.GamemodeId), "raid", 1, true) ~= nil
 end
 
--- force: used by the fallbacks, ends the run even if an older end is still stored
--- force: used by the fallbacks (guesses from the map/UI). A guessed end is dropped as soon as
--- the server says the run is still ongoing.
+-- force: used by the fallbacks (guesses from the map/UI), ends the run even if an older end is
+-- still stored. A guessed end is dropped as soon as the server says the run is still ongoing.
 function RaidEvents.MarkEnded(outcome, source, force)
 	if not outcome or (RaidEvents.Outcome and not force) then
 		return false
@@ -6098,10 +6215,15 @@ function DismantleTab:Build(win, app)
 			end
 		end)
 	end
+	-- the game's settings are only changed while the toggle is on, or when it is turned off
+	-- after being on: loading the script with the toggle off leaves them as they are
 	section:AddToggle("Dismantle_Auto", { Title = "Auto Dismantle", Default = false })
 		:OnChanged(function(value)
+			local wasEnabled = dismantle.Enabled
 			dismantle.Enabled = value
-			task.spawn(dismantle.Apply, dismantle)
+			if value or wasEnabled then
+				task.spawn(dismantle.Apply, dismantle)
+			end
 		end)
 end
 
@@ -6478,7 +6600,6 @@ modules["src/ui/tabs/Settings"] = function(...)
 local SettingsTab = {}
 
 function SettingsTab:Build(win, app, Fluent)
-	local folder = app.Import("src/core/Info").Name
 	local tab = win:AddTab({ Title = "Settings", Icon = "settings" })
 
 	local InterfaceManager = Fluent.InterfaceManager

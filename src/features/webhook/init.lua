@@ -349,10 +349,15 @@ function Webhook:_isFinal(pending)
 	end
 	local raids = self.App:Get("raids")
 	if raids and raids.ChestPending then
+		pending.ChestAt = now
 		return false
 	end
 	local entry = pending.RunId and RaidEvents.Snapshots[pending.RunId] or nil
-	local lastChange = entry and entry.At or pending.EndedAt
+	-- the server still waits for a chest to be opened: its rewards are not in the summary yet
+	if entry and type(entry.Data) == "table" and entry.Data.chestWaiting == true then
+		return false
+	end
+	local lastChange = math.max(entry and entry.At or pending.EndedAt, pending.ChestAt or -math.huge)
 	return now - pending.EndedAt >= MIN_WAIT and now - lastChange >= QUIET_TIME
 end
 
@@ -408,7 +413,8 @@ function Webhook:_watchChampions()
 	while self.App.Running do
 		local data = PlayerData.Get()
 		local champions = data and type(data.Champions) == "table" and data.Champions or nil
-		if champions then
+		-- an empty list is a save that has not loaded yet, never the baseline
+		if champions and next(champions) then
 			local current, counts = {}, {}
 			for uid, champion in pairs(champions) do
 				local id = type(champion) == "table" and string.lower(tostring(champion.id)) or ""

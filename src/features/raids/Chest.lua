@@ -6,6 +6,7 @@ local Prompts = Import("src/game/Prompts")
 local RewardsPopup = Import("src/game/RewardsPopup")
 local RaidEvents = Import("src/game/RaidEvents")
 local Inventory = Import("src/game/Inventory")
+local PlayerData = Import("src/game/PlayerData")
 local Log = Import("src/core/Log")
 
 -- End-of-raid chests live in workspace.Maps.<map>, e.g. Maps.primary.World1Chest / World1ChestRare.
@@ -88,8 +89,18 @@ function Chest.FindNew(cfg, handled)
 	return normal, rare
 end
 
--- number of keys, or nil when the inventory could not be read
+-- number of keys (from the player data, or the inventory screen), or nil when neither can be read
 function Chest.RaidKeys(cfg, keyId)
+	if PlayerData.Get() then
+		if keyId then
+			return PlayerData.Item(keyId)
+		end
+		local total = 0
+		for _, id in ipairs(cfg.RaidKeyIds) do
+			total += PlayerData.Item(id)
+		end
+		return total
+	end
 	local ok, items, status = pcall(Inventory.GetItems)
 	if not ok or status ~= "ok" then
 		return nil

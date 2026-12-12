@@ -18,7 +18,12 @@ function Dismiss.Run(raids)
 			openSince, lastClick, clicks = nil, 0, 0
 		end
 
-		local wanted = MatchUI.IsTower() and cfg.AutoTowerClaim or (cfg.AutoChest or cfg.AutoBigChest)
+		local wanted
+		if MatchUI.IsTower() then
+			wanted = cfg.AutoTowerClaim
+		else
+			wanted = cfg.AutoChest or cfg.AutoBigChest
+		end
 		if wanted and raids:IsValidPlace() and RewardsPopup.IsOpen() then
 			local now = os.clock()
 			openSince = openSince or now
