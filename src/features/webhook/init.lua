@@ -397,8 +397,46 @@ function Webhook:_raidLoop()
 	end
 end
 
+-- Pings @everyone when a new copy of a watched champion (Ice Admiral) shows up in the inventory.
+-- The champions owned when the script starts are only remembered, never reported.
+function Webhook:_watchChampions()
+	local known = nil
+	local watched = {}
+	for _, id in ipairs(self.Config.PingChampionIds) do
+		watched[string.lower(id)] = true
+	end
+	while self.App.Running do
+		local data = PlayerData.Get()
+		local champions = data and type(data.Champions) == "table" and data.Champions or nil
+		if champions then
+			local current, counts = {}, {}
+			for uid, champion in pairs(champions) do
+				local id = type(champion) == "table" and string.lower(tostring(champion.id)) or ""
+				if watched[id] then
+					current[uid] = id
+					counts[id] = (counts[id] or 0) + 1
+				end
+			end
+			if known then
+				for uid, id in pairs(current) do
+					if not known[uid] and self.Config.PingChampions then
+						local cfg = self.Config
+						if cfg.Enabled and cfg.Url ~= "" and Http.IsSupported() then
+							Log.Add("New %s, pinging", id)
+							pcall(self.Post, self, Embed.Drop(cfg, prettyName(id), counts[id]))
+						end
+					end
+				end
+			end
+			known = current
+		end
+		task.wait(3)
+	end
+end
+
 function Webhook:Init(app)
 	self.App = app
+	task.spawn(self._watchChampions, self)
 	self._startedAt = os.time()
 	task.spawn(self._statusLoop, self)
 	if not self:IsValidPlace() then

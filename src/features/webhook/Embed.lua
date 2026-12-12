@@ -267,6 +267,26 @@ function Embed.Tower(cfg, stats, rewards, lastFloor)
 	}
 end
 
+function Embed.Drop(cfg, name, total)
+	local e = cfg.Emojis
+	return {
+		username = cfg.Username,
+		flags = COMPONENTS_V2,
+		allowed_mentions = { parse = { "everyone" } },
+		components = {
+			text("@everyone"),
+			container(COLOR_WIN, {
+				text("## " .. rewardIcon(cfg, name) .. " New " .. name .. "!"),
+				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
+				separator(),
+				text("-# Inventory\n" .. line(e, string.format("**%s** owned: %d", name, total))),
+				separator(),
+				text(footer()),
+			}),
+		},
+	}
+end
+
 function Embed.Test(cfg)
 	return {
 		username = cfg.Username,

@@ -105,6 +105,14 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.24.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Webhook pings @everyone when a new Ice Admiral appears in the inventory",
+			"Candy Cane in the webhook Resources and status updates",
+		},
+	},
+	{
 		Version = "2.23.6",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -523,7 +531,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.23.6",
+	Version = "2.24.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -3469,6 +3477,7 @@ return {
 	StatusResources = {
 		{ Key = "gold", Label = "Gold" },
 		{ Key = "gems", Label = "Gems" },
+		{ Key = "candy_cane", Label = "Candy Cane" },
 	},
 	FallbackTimeout = 120,
 
@@ -3492,13 +3501,19 @@ return {
 		{ Key = "gems", Label = "Gems" },
 		{ Key = "trait_tokens", Label = "Trait Tokens" },
 		{ Key = "raid_medal", Label = "Raid Medals" },
+		{ Key = "candy_cane", Label = "Candy Cane" },
 	},
+
+	-- a new copy of these champions in the inventory pings @everyone
+	PingChampions = true,
+	PingChampionIds = { "ice_admiral", "aokiji" },
 
 	RewardIcons = {
 		finger = "<:dedo:1578647240262557706>",
 		["holiday trait"] = "<:rrnatal:1580605500104511498>",
 		candy = "<:benga:1580095539360309408>",
 		aokiji = "<:aokiji:1581047580509470841>",
+		["ice admiral"] = "<:aokiji:1581047580509470841>",
 		medal = "<:moedaraid1:1576004052079214682>",
 		key = "<:chave:1577355405598785588>",
 		["tower coin"] = "<:moedaraid2:1576071363297550446>",
@@ -3776,6 +3791,26 @@ function Embed.Tower(cfg, stats, rewards, lastFloor)
 				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
 				separator(),
 				text(clip("-# Rewards " .. e.Rewards .. "\n" .. table.concat(rewardLines, "\n"), 3800)),
+				separator(),
+				text(footer()),
+			}),
+		},
+	}
+end
+
+function Embed.Drop(cfg, name, total)
+	local e = cfg.Emojis
+	return {
+		username = cfg.Username,
+		flags = COMPONENTS_V2,
+		allowed_mentions = { parse = { "everyone" } },
+		components = {
+			text("@everyone"),
+			container(COLOR_WIN, {
+				text("## " .. rewardIcon(cfg, name) .. " New " .. name .. "!"),
+				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
+				separator(),
+				text("-# Inventory\n" .. line(e, string.format("**%s** owned: %d", name, total))),
 				separator(),
 				text(footer()),
 			}),
@@ -4336,8 +4371,46 @@ function Webhook:_raidLoop()
 	end
 end
 
+-- Pings @everyone when a new copy of a watched champion (Ice Admiral) shows up in the inventory.
+-- The champions owned when the script starts are only remembered, never reported.
+function Webhook:_watchChampions()
+	local known = nil
+	local watched = {}
+	for _, id in ipairs(self.Config.PingChampionIds) do
+		watched[string.lower(id)] = true
+	end
+	while self.App.Running do
+		local data = PlayerData.Get()
+		local champions = data and type(data.Champions) == "table" and data.Champions or nil
+		if champions then
+			local current, counts = {}, {}
+			for uid, champion in pairs(champions) do
+				local id = type(champion) == "table" and string.lower(tostring(champion.id)) or ""
+				if watched[id] then
+					current[uid] = id
+					counts[id] = (counts[id] or 0) + 1
+				end
+			end
+			if known then
+				for uid, id in pairs(current) do
+					if not known[uid] and self.Config.PingChampions then
+						local cfg = self.Config
+						if cfg.Enabled and cfg.Url ~= "" and Http.IsSupported() then
+							Log.Add("New %s, pinging", id)
+							pcall(self.Post, self, Embed.Drop(cfg, prettyName(id), counts[id]))
+						end
+					end
+				end
+			end
+			known = current
+		end
+		task.wait(3)
+	end
+end
+
 function Webhook:Init(app)
 	self.App = app
+	task.spawn(self._watchChampions, self)
 	self._startedAt = os.time()
 	task.spawn(self._statusLoop, self)
 	if not self:IsValidPlace() then
@@ -6720,6 +6793,10 @@ function WebhookTab:Build(win, app, Fluent)
 	tab:AddSection("Raid Report")
 		:AddToggle("Webhook_ShowLevels", { Title = "Show champion levels", Default = cfg.ShowLevels })
 		:OnChanged(function(v) cfg.ShowLevels = v end)
+
+	tab:AddSection("Drops")
+		:AddToggle("Webhook_PingChampions", { Title = "Ping @everyone on new Ice Admiral", Default = cfg.PingChampions })
+		:OnChanged(function(v) cfg.PingChampions = v end)
 
 	local status = tab:AddSection("Status Updates")
 	status:AddToggle("Webhook_Status", {

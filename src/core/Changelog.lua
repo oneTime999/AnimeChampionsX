@@ -1,6 +1,14 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.24.0",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Webhook pings @everyone when a new Ice Admiral appears in the inventory",
+			"Candy Cane in the webhook Resources and status updates",
+		},
+	},
+	{
 		Version = "2.23.6",
 		Date = "Dec 11, 2026",
 		Changes = {

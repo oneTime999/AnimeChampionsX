@@ -38,6 +38,10 @@ function WebhookTab:Build(win, app, Fluent)
 		:AddToggle("Webhook_ShowLevels", { Title = "Show champion levels", Default = cfg.ShowLevels })
 		:OnChanged(function(v) cfg.ShowLevels = v end)
 
+	tab:AddSection("Drops")
+		:AddToggle("Webhook_PingChampions", { Title = "Ping @everyone on new Ice Admiral", Default = cfg.PingChampions })
+		:OnChanged(function(v) cfg.PingChampions = v end)
+
 	local status = tab:AddSection("Status Updates")
 	status:AddToggle("Webhook_Status", {
 		Title = "Send status every 10 min",
