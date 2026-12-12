@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.5",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas Cycle: leaves with the same vote as the Return button (confirmed)",
+		},
+	},
+	{
 		Version = "2.23.4",
 		Date = "Dec 11, 2026",
 		Changes = {

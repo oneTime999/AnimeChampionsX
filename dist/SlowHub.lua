@@ -105,6 +105,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.23.5",
+		Date = "Dec 11, 2026",
+		Changes = {
+			"Christmas Cycle: leaves with the same vote as the Return button (confirmed)",
+		},
+	},
+	{
 		Version = "2.23.4",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -509,7 +516,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.23.4",
+	Version = "2.23.5",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -907,16 +914,12 @@ function Cycle:_raidStep()
 	if left and left <= 0 then
 		self._endedSince = self._endedSince or os.clock()
 		if os.clock() - self._endedSince >= LEAVE_GRACE then
-			self._endedSince = os.clock() + 60
+			self._endedSince = os.clock() + 15
 			self._leaveTries = (self._leaveTries or 0) + 1
 			Log.Add("Christmas limit used, going back to the lobby (try %d)", self._leaveTries)
 			queueScript()
-			-- the results screen's Return button; a plain teleport is refused from the raid server
-			Remotes.Fire("MatchResults_LeaveRun")
-			task.wait(3)
+			-- same call as the results screen's Return button
 			Remotes.Fire("MatchResults_SetVote", "lobby", 1)
-			task.wait(3)
-			pcall(Services.TeleportService.Teleport, Services.TeleportService, Places.Lobby, Services.LocalPlayer)
 		end
 	end
 end
