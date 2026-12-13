@@ -267,14 +267,23 @@ function Embed.Tower(cfg, stats, rewards, lastFloor)
 	}
 end
 
+-- Mentions inside a components card are shown but never notify: the ping goes out as a plain
+-- message (content) right before the card
+function Embed.Ping(cfg)
+	return {
+		username = cfg.Username,
+		content = "@everyone",
+		allowed_mentions = { parse = { "everyone" } },
+	}
+end
+
 function Embed.Drop(cfg, name, total)
 	local e = cfg.Emojis
 	return {
 		username = cfg.Username,
 		flags = COMPONENTS_V2,
-		allowed_mentions = { parse = { "everyone" } },
+		allowed_mentions = { parse = {} },
 		components = {
-			text("@everyone"),
 			container(COLOR_WIN, {
 				text("## " .. rewardIcon(cfg, name) .. " New " .. name .. "!"),
 				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),

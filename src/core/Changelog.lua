@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.25.1",
+		Date = "Dec 13, 2026",
+		Changes = {
+			"Webhook: the @everyone for a new Ice Admiral is sent as its own message, so it really pings",
+		},
+	},
+	{
 		Version = "2.25.0",
 		Date = "Dec 11, 2026",
 		Changes = {

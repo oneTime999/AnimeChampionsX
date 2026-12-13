@@ -429,6 +429,7 @@ function Webhook:_watchChampions()
 						local cfg = self.Config
 						if cfg.Enabled and cfg.Url ~= "" and Http.IsSupported() then
 							Log.Add("New %s, pinging", id)
+							pcall(self.Post, self, Embed.Ping(cfg))
 							pcall(self.Post, self, Embed.Drop(cfg, prettyName(id), counts[id]))
 						end
 					end

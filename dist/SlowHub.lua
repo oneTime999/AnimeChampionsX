@@ -105,6 +105,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.25.1",
+		Date = "Dec 13, 2026",
+		Changes = {
+			"Webhook: the @everyone for a new Ice Admiral is sent as its own message, so it really pings",
+		},
+	},
+	{
 		Version = "2.25.0",
 		Date = "Dec 11, 2026",
 		Changes = {
@@ -555,7 +562,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.25.0",
+	Version = "2.25.1",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -4003,14 +4010,23 @@ function Embed.Tower(cfg, stats, rewards, lastFloor)
 	}
 end
 
+-- Mentions inside a components card are shown but never notify: the ping goes out as a plain
+-- message (content) right before the card
+function Embed.Ping(cfg)
+	return {
+		username = cfg.Username,
+		content = "@everyone",
+		allowed_mentions = { parse = { "everyone" } },
+	}
+end
+
 function Embed.Drop(cfg, name, total)
 	local e = cfg.Emojis
 	return {
 		username = cfg.Username,
 		flags = COMPONENTS_V2,
-		allowed_mentions = { parse = { "everyone" } },
+		allowed_mentions = { parse = {} },
 		components = {
-			text("@everyone"),
 			container(COLOR_WIN, {
 				text("## " .. rewardIcon(cfg, name) .. " New " .. name .. "!"),
 				text("-# Player\n" .. line(e, string.format("%s **Username** ||%s||", e.Player, Services.LocalPlayer.Name))),
@@ -4608,6 +4624,7 @@ function Webhook:_watchChampions()
 						local cfg = self.Config
 						if cfg.Enabled and cfg.Url ~= "" and Http.IsSupported() then
 							Log.Add("New %s, pinging", id)
+							pcall(self.Post, self, Embed.Ping(cfg))
 							pcall(self.Post, self, Embed.Drop(cfg, prettyName(id), counts[id]))
 						end
 					end
