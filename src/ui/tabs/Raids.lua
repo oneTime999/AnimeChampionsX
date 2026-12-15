@@ -48,6 +48,22 @@ function RaidsTab:Build(win, app, Fluent)
 	stage:AddToggle("Raids_AutoRetry", { Title = "Auto Retry", Default = cfg.AutoRetry })
 		:OnChanged(function(v) cfg.AutoRetry = v end)
 
+	local teams = {}
+	for n = 1, 5 do
+		teams[n] = "Team " .. n
+	end
+	local swap = tab:AddSection("Team Swap")
+	swap:AddParagraph({
+		Title = "How it works",
+		Content = "When the raid ends, the Drop Team is equipped to open the chests. Right after, the Attack Team comes back for the next run. Works in the Christmas raid too.",
+	})
+	swap:AddDropdown("Raids_AttackTeam", { Title = "Attack Team", Values = teams, Default = teams[cfg.AttackTeam] })
+		:OnChanged(function(v) cfg.AttackTeam = tonumber(string.match(v or "", "%d+")) or cfg.AttackTeam end)
+	swap:AddDropdown("Raids_DropTeam", { Title = "Drop Team", Values = teams, Default = teams[cfg.DropTeam] })
+		:OnChanged(function(v) cfg.DropTeam = tonumber(string.match(v or "", "%d+")) or cfg.DropTeam end)
+	swap:AddToggle("Raids_TeamSwap", { Title = "Swap Team for Chests", Default = cfg.TeamSwap })
+		:OnChanged(function(v) cfg.TeamSwap = v end)
+
 	local PlayerData = app.Import("src/game/PlayerData")
 	local webhook = app:Get("webhook")
 	local sessionInfo = tab:AddSection("Session"):AddParagraph({ Title = "This session", Content = "-" })

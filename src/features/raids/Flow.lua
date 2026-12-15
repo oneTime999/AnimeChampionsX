@@ -6,6 +6,7 @@ local Packs = Import("src/game/Packs")
 local MatchUI = Import("src/game/MatchUI")
 local RaidEvents = Import("src/game/RaidEvents")
 local Chest = Import("src/features/raids/Chest")
+local Team = Import("src/features/raids/Team")
 local Log = Import("src/core/Log")
 
 -- Raid end flow, driven by the server events (RaidEvents):
@@ -83,6 +84,10 @@ function Flow.Run(raids)
 
 	local function collect(chest, attempts)
 		raids.Busy = true
+		if cfg.TeamSwap and not run.DropTeamTried then
+			run.DropTeamTried = true
+			Team.Switch(cfg.DropTeam, "drop team for the chests")
+		end
 		local ok, opened = pcall(Chest.Open, chest, raids, attempts)
 		opened = ok and opened
 		if opened then
@@ -179,6 +184,11 @@ function Flow.Run(raids)
 		end
 
 		if state == "fighting" then
+			-- the run restarted before the retry step: the drop team must not stay equipped
+			if run and run.DropTeamTried and not run.AttackTeamTried then
+				run.AttackTeamTried = true
+				Team.Switch(cfg.AttackTeam, "attack team")
+			end
 			if RaidEvents.Outcome and RaidEvents.EndedAt > handledEndAt then
 				beginEnd(RaidEvents.Outcome, "run ended: " .. RaidEvents.Outcome)
 			elseif scan and now - stateSince > DEFEAT_UI_GRACE and now - RaidEvents.SnapshotAt > 15 then
@@ -219,6 +229,11 @@ function Flow.Run(raids)
 			end
 
 		elseif state == "retry" then
+			-- back to the attack team as soon as the chests are done (before any replay or leaving)
+			if (cfg.TeamSwap or run.DropTeamTried) and not run.AttackTeamTried then
+				run.AttackTeamTried = true
+				Team.Switch(cfg.AttackTeam, "attack team")
+			end
 			if scan then
 				if not enemies then
 					run.Cleared = true

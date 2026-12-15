@@ -105,6 +105,13 @@ modules["src/core/Changelog"] = function(...)
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.26.0",
+		Date = "Dec 15, 2026",
+		Changes = {
+			"Raids: Team Swap equips the Drop Team to open the chests and the Attack Team again for the next run (Christmas too)",
+		},
+	},
+	{
 		Version = "2.25.1",
 		Date = "Dec 13, 2026",
 		Changes = {
@@ -562,7 +569,7 @@ end
 modules["src/core/Info"] = function(...)
 local Info = {
 	Name = "Slow Hub",
-	Version = "2.25.1",
+	Version = "2.26.0",
 	Author = "onetime.999",
 	-- Users that get the new interface (Roblox usernames, lowercase)
 	BetaUsers = { "z16qe2" },
@@ -2262,6 +2269,11 @@ return {
 	AutoBigChest = true,
 	AutoTowerClaim = true,
 
+	-- Team Swap: the drop team opens the chests, the attack team fights
+	TeamSwap = false,
+	AttackTeam = 1,
+	DropTeam = 2,
+
 	NormalChestName = "World1Chest",
 	RareChestName = "World1ChestRare",
 	RaidKeyIds = { "challenge_key", "raid_key" },
@@ -2376,6 +2388,7 @@ local Packs = Import("src/game/Packs")
 local MatchUI = Import("src/game/MatchUI")
 local RaidEvents = Import("src/game/RaidEvents")
 local Chest = Import("src/features/raids/Chest")
+local Team = Import("src/features/raids/Team")
 local Log = Import("src/core/Log")
 
 -- Raid end flow, driven by the server events (RaidEvents):
@@ -2453,6 +2466,10 @@ function Flow.Run(raids)
 
 	local function collect(chest, attempts)
 		raids.Busy = true
+		if cfg.TeamSwap and not run.DropTeamTried then
+			run.DropTeamTried = true
+			Team.Switch(cfg.DropTeam, "drop team for the chests")
+		end
 		local ok, opened = pcall(Chest.Open, chest, raids, attempts)
 		opened = ok and opened
 		if opened then
@@ -2549,6 +2566,11 @@ function Flow.Run(raids)
 		end
 
 		if state == "fighting" then
+			-- the run restarted before the retry step: the drop team must not stay equipped
+			if run and run.DropTeamTried and not run.AttackTeamTried then
+				run.AttackTeamTried = true
+				Team.Switch(cfg.AttackTeam, "attack team")
+			end
 			if RaidEvents.Outcome and RaidEvents.EndedAt > handledEndAt then
 				beginEnd(RaidEvents.Outcome, "run ended: " .. RaidEvents.Outcome)
 			elseif scan and now - stateSince > DEFEAT_UI_GRACE and now - RaidEvents.SnapshotAt > 15 then
@@ -2589,6 +2611,11 @@ function Flow.Run(raids)
 			end
 
 		elseif state == "retry" then
+			-- back to the attack team as soon as the chests are done (before any replay or leaving)
+			if (cfg.TeamSwap or run.DropTeamTried) and not run.AttackTeamTried then
+				run.AttackTeamTried = true
+				Team.Switch(cfg.AttackTeam, "attack team")
+			end
 			if scan then
 				if not enemies then
 					run.Cleared = true
@@ -2739,6 +2766,48 @@ function Stage.Run(raids)
 end
 
 return Stage
+end
+
+modules["src/features/raids/Team"] = function(...)
+local Import = ...
+local Remotes = Import("src/core/Remotes")
+local PlayerData = Import("src/game/PlayerData")
+local Log = Import("src/core/Log")
+
+-- Saved teams: SwitchTeam(n) stores the equipped champions in the current team and equips team n
+-- (ActiveTeam in the player data follows)
+local Team = {}
+
+local CONFIRM_TIMEOUT = 3
+
+function Team.Active()
+	local data = PlayerData.Get()
+	return data and tonumber(data.ActiveTeam) or nil
+end
+
+-- Equips team n and waits for the server to confirm; true when it is the active team
+function Team.Switch(n, reason)
+	n = tonumber(n)
+	if not n then
+		return false
+	end
+	if Team.Active() == n then
+		return true
+	end
+	Log.Add("Switching to team %d (%s)", n, reason)
+	Remotes.Fire("SwitchTeam", n)
+	local deadline = os.clock() + CONFIRM_TIMEOUT
+	while os.clock() < deadline do
+		if Team.Active() == n then
+			return true
+		end
+		task.wait(0.1)
+	end
+	Log.Add("Team %d was not equipped", n)
+	return false
+end
+
+return Team
 end
 
 modules["src/features/raids/init"] = function(...)
@@ -6509,6 +6578,22 @@ function RaidsTab:Build(win, app, Fluent)
 		:OnChanged(function(v) cfg.AutoStage = v end)
 	stage:AddToggle("Raids_AutoRetry", { Title = "Auto Retry", Default = cfg.AutoRetry })
 		:OnChanged(function(v) cfg.AutoRetry = v end)
+
+	local teams = {}
+	for n = 1, 5 do
+		teams[n] = "Team " .. n
+	end
+	local swap = tab:AddSection("Team Swap")
+	swap:AddParagraph({
+		Title = "How it works",
+		Content = "When the raid ends, the Drop Team is equipped to open the chests. Right after, the Attack Team comes back for the next run. Works in the Christmas raid too.",
+	})
+	swap:AddDropdown("Raids_AttackTeam", { Title = "Attack Team", Values = teams, Default = teams[cfg.AttackTeam] })
+		:OnChanged(function(v) cfg.AttackTeam = tonumber(string.match(v or "", "%d+")) or cfg.AttackTeam end)
+	swap:AddDropdown("Raids_DropTeam", { Title = "Drop Team", Values = teams, Default = teams[cfg.DropTeam] })
+		:OnChanged(function(v) cfg.DropTeam = tonumber(string.match(v or "", "%d+")) or cfg.DropTeam end)
+	swap:AddToggle("Raids_TeamSwap", { Title = "Swap Team for Chests", Default = cfg.TeamSwap })
+		:OnChanged(function(v) cfg.TeamSwap = v end)
 
 	local PlayerData = app.Import("src/game/PlayerData")
 	local webhook = app:Get("webhook")

@@ -1,6 +1,13 @@
 -- Newest first. Shown in the Updates tab.
 return {
 	{
+		Version = "2.26.0",
+		Date = "Dec 15, 2026",
+		Changes = {
+			"Raids: Team Swap equips the Drop Team to open the chests and the Attack Team again for the next run (Christmas too)",
+		},
+	},
+	{
 		Version = "2.25.1",
 		Date = "Dec 13, 2026",
 		Changes = {

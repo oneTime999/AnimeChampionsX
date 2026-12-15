@@ -11,6 +11,11 @@ return {
 	AutoBigChest = true,
 	AutoTowerClaim = true,
 
+	-- Team Swap: the drop team opens the chests, the attack team fights
+	TeamSwap = false,
+	AttackTeam = 1,
+	DropTeam = 2,
+
 	NormalChestName = "World1Chest",
 	RareChestName = "World1ChestRare",
 	RaidKeyIds = { "challenge_key", "raid_key" },
