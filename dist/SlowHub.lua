@@ -3651,17 +3651,24 @@ return {
 	LuckBoosters = { "ultra_luck_booster", "super_luck_booster", "luck_booster" },
 	SelectedBoosters = { luck_booster = true },
 	Banner = "alien",
+	Currency = "candy_cane",
 	Amount = 10,
 	MinAmount = 1,
 	MaxAmount = 40,
 	Interval = 1,
 
 	Banners = {
+		{ Id = "holiday", Label = "Holiday" },
 		{ Id = "alien", Label = "Alien - Blue Planet" },
 		{ Id = "pirate", Label = "Pirate - Pirate Town" },
 		{ Id = "ninja", Label = "Ninja - Land of Ninjas" },
 		{ Id = "city", Label = "City - Curse City" },
 		{ Id = "ant", Label = "Ant" },
+	},
+
+	Currencies = {
+		{ Id = "candy_cane", Label = "Candy Cane" },
+		{ Id = "gems", Label = "Gems" },
 	},
 }
 end
@@ -3688,7 +3695,7 @@ function Summon:IsRunning()
 	return self._running and self.App.Running
 end
 
--- PullFromBanner(banner, amount, boosterId): one luck booster is spent per pull request
+-- Holiday pulls include a fourth argument selecting the event currency.
 function Summon:Pull(bannerId, amount)
 	local cfg = self.Config
 	local booster = nil
@@ -3700,6 +3707,13 @@ function Summon:Pull(bannerId, amount)
 			end
 		end
 	end
+
+	if bannerId == "holiday" then
+		local currency = cfg.Currency == "candy_cane" and "candy_cane" or "gems"
+		return Remotes.Invoke("PullFromBanner", bannerId, amount, booster, currency)
+	end
+
+	-- Keep the original argument list for regular banners.
 	return Remotes.Invoke("PullFromBanner", bannerId, amount, booster)
 end
 
@@ -6848,6 +6862,13 @@ function SummonTab:Build(win, app, Fluent)
 		labelById[banner.Id] = banner.Label
 	end
 
+	local currencyLabels, currencyIdByLabel, currencyLabelById = {}, {}, {}
+	for _, currency in ipairs(cfg.Currencies) do
+		table.insert(currencyLabels, currency.Label)
+		currencyIdByLabel[currency.Label] = currency.Id
+		currencyLabelById[currency.Id] = currency.Label
+	end
+
 	local tab = win:AddTab({ Title = "Summon", Icon = "dices" })
 	local section = tab:AddSection("Auto Summon")
 
@@ -6857,6 +6878,14 @@ function SummonTab:Build(win, app, Fluent)
 		Default = labelById[cfg.Banner] or labels[1],
 	}):OnChanged(function(label)
 		cfg.Banner = idByLabel[label] or cfg.Banner
+	end)
+
+	section:AddDropdown("Summon_Currency", {
+		Title = "Currency (Holiday)",
+		Values = currencyLabels,
+		Default = currencyLabelById[cfg.Currency] or currencyLabels[1],
+	}):OnChanged(function(label)
+		cfg.Currency = currencyIdByLabel[label] or cfg.Currency
 	end)
 
 	section:AddSlider("Summon_Amount", {
