@@ -19,7 +19,7 @@ function Summon:IsRunning()
 	return self._running and self.App.Running
 end
 
--- PullFromBanner(banner, amount, boosterId): one luck booster is spent per pull request
+-- Holiday pulls include a fourth argument selecting the event currency.
 function Summon:Pull(bannerId, amount)
 	local cfg = self.Config
 	local booster = nil
@@ -31,6 +31,13 @@ function Summon:Pull(bannerId, amount)
 			end
 		end
 	end
+
+	if bannerId == "holiday" then
+		local currency = cfg.Currency == "candy_cane" and "candy_cane" or "gems"
+		return Remotes.Invoke("PullFromBanner", bannerId, amount, booster, currency)
+	end
+
+	-- Keep the original argument list for regular banners.
 	return Remotes.Invoke("PullFromBanner", bannerId, amount, booster)
 end
 
