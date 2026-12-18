@@ -14,6 +14,13 @@ function SummonTab:Build(win, app, Fluent)
 		labelById[banner.Id] = banner.Label
 	end
 
+	local currencyLabels, currencyIdByLabel, currencyLabelById = {}, {}, {}
+	for _, currency in ipairs(cfg.Currencies) do
+		table.insert(currencyLabels, currency.Label)
+		currencyIdByLabel[currency.Label] = currency.Id
+		currencyLabelById[currency.Id] = currency.Label
+	end
+
 	local tab = win:AddTab({ Title = "Summon", Icon = "dices" })
 	local section = tab:AddSection("Auto Summon")
 
@@ -23,6 +30,14 @@ function SummonTab:Build(win, app, Fluent)
 		Default = labelById[cfg.Banner] or labels[1],
 	}):OnChanged(function(label)
 		cfg.Banner = idByLabel[label] or cfg.Banner
+	end)
+
+	section:AddDropdown("Summon_Currency", {
+		Title = "Currency (Holiday)",
+		Values = currencyLabels,
+		Default = currencyLabelById[cfg.Currency] or currencyLabels[1],
+	}):OnChanged(function(label)
+		cfg.Currency = currencyIdByLabel[label] or cfg.Currency
 	end)
 
 	section:AddSlider("Summon_Amount", {
